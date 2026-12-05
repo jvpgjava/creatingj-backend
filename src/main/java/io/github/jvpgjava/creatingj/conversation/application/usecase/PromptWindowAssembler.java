@@ -49,6 +49,10 @@ final class PromptWindowAssembler {
     }
 
     static List<PromptMessage> assemble(List<ChatMessage> history) {
+        return assemble(history, "");
+    }
+
+    static List<PromptMessage> assemble(List<ChatMessage> history, String userMemoryContext) {
         List<ChatMessage> window = new ArrayList<>();
         int totalChars = 0;
         for (int i = history.size() - 1; i >= 0 && window.size() < MAX_HISTORY_MESSAGES; i--) {
@@ -70,7 +74,12 @@ final class PromptWindowAssembler {
 
         String latestUserContent = window.isEmpty() ? "" : window.get(0).content();
         EngineeringIntentRouter.RouteProfile routeProfile = EngineeringIntentRouter.route(latestUserContent);
-        String activeSystemPrompt = SYSTEM_PROMPT + "\n" + routeProfile.playbookPrompt();
+        StringBuilder systemPromptBuilder = new StringBuilder();
+        systemPromptBuilder.append(SYSTEM_PROMPT).append("\n").append(routeProfile.playbookPrompt());
+        if (userMemoryContext != null && !userMemoryContext.isBlank()) {
+            systemPromptBuilder.append("\n\n").append(userMemoryContext);
+        }
+        String activeSystemPrompt = systemPromptBuilder.toString();
 
         List<PromptMessage> result = new ArrayList<>(window.size() + 1);
         result.add(new PromptMessage(ChatRole.SYSTEM, activeSystemPrompt));

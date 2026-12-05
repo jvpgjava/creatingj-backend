@@ -49,6 +49,9 @@ import io.github.jvpgjava.creatingj.knowledge.domain.KnowledgeSearchMatch;
 import io.github.jvpgjava.creatingj.knowledge.domain.KnowledgeSource;
 import io.github.jvpgjava.creatingj.knowledge.domain.KnowledgeSourceId;
 import io.github.jvpgjava.creatingj.maintenance.application.port.out.DataRetentionStorePort;
+import io.github.jvpgjava.creatingj.memory.application.port.out.UserMemoryStorePort;
+import io.github.jvpgjava.creatingj.memory.domain.MemoryId;
+import io.github.jvpgjava.creatingj.memory.domain.UserMemory;
 import io.github.jvpgjava.creatingj.project.application.port.out.ProjectStorePort;
 import io.github.jvpgjava.creatingj.project.domain.Project;
 import io.github.jvpgjava.creatingj.project.domain.ProjectId;
@@ -791,6 +794,63 @@ public class TestInMemoryStoresConfig {
             @Override
             public int deleteAuditEventsBefore(Instant cutoff) {
                 return 0;
+            }
+        };
+    }
+
+    @Bean
+    public UserMemoryStorePort testUserMemoryStorePort() {
+        return new UserMemoryStorePort() {
+            private final Map<MemoryId, UserMemory> store = new ConcurrentHashMap<>();
+
+            @Override
+            public UserMemory save(UserMemory memory) {
+                store.put(memory.id(), memory);
+                return memory;
+            }
+
+            @Override
+            public Optional<UserMemory> findByIdAndOwner(MemoryId memoryId, UserId ownerUserId) {
+                return Optional.ofNullable(store.get(memoryId))
+                        .filter(m -> m.ownerUserId().equals(ownerUserId));
+            }
+
+            @Override
+            public Optional<UserMemory> findByOwnerAndContentHash(UserId ownerUserId, String contentHash) {
+                return store.values().stream()
+                        .filter(m -> m.ownerUserId().equals(ownerUserId) && m.contentHash().equals(contentHash))
+                        .findFirst();
+            }
+
+            @Override
+            public List<UserMemory> findByOwner(UserId ownerUserId) {
+                return store.values().stream()
+                        .filter(m -> m.ownerUserId().equals(ownerUserId))
+                        .sorted(Comparator.comparing(UserMemory::enabled).reversed()
+                                .thenComparing(UserMemory::updatedAt, Comparator.reverseOrder()))
+                        .toList();
+            }
+
+            @Override
+            public List<UserMemory> findEnabledByOwner(UserId ownerUserId) {
+                return store.values().stream()
+                        .filter(m -> m.ownerUserId().equals(ownerUserId) && m.enabled())
+                        .sorted(Comparator.comparing(UserMemory::updatedAt, Comparator.reverseOrder()))
+                        .toList();
+            }
+
+            @Override
+            public long countByOwner(UserId ownerUserId) {
+                return store.values().stream().filter(m -> m.ownerUserId().equals(ownerUserId)).count();
+            }
+
+            @Override
+            public boolean deleteByIdAndOwner(MemoryId memoryId, UserId ownerUserId) {
+                UserMemory existing = store.get(memoryId);
+                if (existing == null || !existing.ownerUserId().equals(ownerUserId)) {
+                    return false;
+                }
+                return store.remove(memoryId, existing);
             }
         };
     }

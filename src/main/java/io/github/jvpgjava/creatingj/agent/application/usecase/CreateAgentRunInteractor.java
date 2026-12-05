@@ -36,6 +36,7 @@ import io.github.jvpgjava.creatingj.knowledge.application.port.in.SearchProjectK
 import io.github.jvpgjava.creatingj.knowledge.domain.KnowledgeSearchMatch;
 import io.github.jvpgjava.creatingj.knowledge.domain.MultiQueryRagDecomposer;
 import io.github.jvpgjava.creatingj.knowledge.domain.RagContextFormatter;
+import io.github.jvpgjava.creatingj.memory.application.port.in.LoadUserMemoryContextUseCase;
 import io.github.jvpgjava.creatingj.project.application.port.out.ProjectStorePort;
 
 import java.time.Instant;
@@ -75,6 +76,7 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
     private final AuditPort auditPort;
     private final ClockPort clock;
     private final String defaultModelId;
+    private final LoadUserMemoryContextUseCase userMemories;
 
     public CreateAgentRunInteractor(
             ProjectStorePort projectStore,
@@ -88,6 +90,34 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
             ClockPort clock,
             String defaultModelId
     ) {
+        this(
+                projectStore,
+                searchKnowledge,
+                modelGateway,
+                planParser,
+                quotaAndUsage,
+                runStore,
+                proposalStore,
+                auditPort,
+                clock,
+                defaultModelId,
+                LoadUserMemoryContextUseCase.NOOP
+        );
+    }
+
+    public CreateAgentRunInteractor(
+            ProjectStorePort projectStore,
+            SearchProjectKnowledgeUseCase searchKnowledge,
+            ModelGatewayPort modelGateway,
+            AgentPlanParserPort planParser,
+            EnforceQuotaAndRecordUsageUseCase quotaAndUsage,
+            AgentRunStorePort runStore,
+            AgentToolProposalStorePort proposalStore,
+            AuditPort auditPort,
+            ClockPort clock,
+            String defaultModelId,
+            LoadUserMemoryContextUseCase userMemories
+    ) {
         this.projectStore = projectStore;
         this.searchKnowledge = searchKnowledge;
         this.modelGateway = modelGateway;
@@ -98,6 +128,7 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
         this.auditPort = auditPort;
         this.clock = clock;
         this.defaultModelId = defaultModelId;
+        this.userMemories = userMemories == null ? LoadUserMemoryContextUseCase.NOOP : userMemories;
     }
 
     @Override
@@ -149,7 +180,8 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
             ragMatches = MultiQueryRagDecomposer.fuseMultiQueryResults(perQueryResults, topK);
         }
 
-        List<PromptMessage> promptMessages = buildPromptMessages(goal, workspace, ragMatches);
+        String memoryContext = userMemories.formatActiveMemories(command.actorUserId());
+        List<PromptMessage> promptMessages = buildPromptMessages(goal, workspace, ragMatches, memoryContext);
         int promptChars = promptMessages.stream().mapToInt(m -> m.content().length()).sum();
 
         quotaAndUsage.acquirePermit(command.actorUserId());
@@ -269,12 +301,16 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
     private static List<PromptMessage> buildPromptMessages(
             String goal,
             WorkspaceContextBundle workspace,
-            List<KnowledgeSearchMatch> ragMatches
+            List<KnowledgeSearchMatch> ragMatches,
+            String memoryContext
     ) {
         List<PromptMessage> messages = new ArrayList<>();
         messages.add(new PromptMessage(ChatRole.SYSTEM, SYSTEM_PROMPT));
         StringBuilder userPrompt = new StringBuilder();
         userPrompt.append("Objetivo do usuario:\n").append(goal);
+        if (memoryContext != null && !memoryContext.isBlank()) {
+            userPrompt.append("\n\n").append(memoryContext);
+        }
         String workspaceBlock = workspace.formatUntrustedContext(MAX_WORKSPACE_PROMPT_CHARS);
         if (!workspaceBlock.isBlank()) {
             userPrompt.append("\n\n").append(workspaceBlock);

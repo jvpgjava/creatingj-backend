@@ -21,6 +21,7 @@ import io.github.jvpgjava.creatingj.conversation.application.usecase.SendMessage
 import io.github.jvpgjava.creatingj.conversation.application.usecase.StreamMessageGenerationInteractor;
 import io.github.jvpgjava.creatingj.inference.application.port.in.EnforceQuotaAndRecordUsageUseCase;
 import io.github.jvpgjava.creatingj.inference.application.port.out.ModelGatewayPort;
+import io.github.jvpgjava.creatingj.memory.application.port.in.LoadUserMemoryContextUseCase;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -62,11 +63,12 @@ public class ConversationBeansConfig {
             EnforceQuotaAndRecordUsageUseCase quotaUsage,
             AuditPort auditPort,
             ClockPort clockPort,
+            LoadUserMemoryContextUseCase userMemories,
             @Value("${creatingj.provider.ai.default-max-tokens:4096}") int defaultMaxTokens
     ) {
         return new SendMessageInteractor(
                 conversationStore, messageStore, generationStore, modelGateway, quotaUsage,
-                auditPort, clockPort, defaultMaxTokens);
+                auditPort, clockPort, defaultMaxTokens, userMemories);
     }
 
     @Bean
@@ -79,11 +81,12 @@ public class ConversationBeansConfig {
             EnforceQuotaAndRecordUsageUseCase quotaUsage,
             AuditPort auditPort,
             ClockPort clockPort,
+            LoadUserMemoryContextUseCase userMemories,
             @Value("${creatingj.provider.ai.default-max-tokens:4096}") int defaultMaxTokens
     ) {
         return new StreamMessageGenerationInteractor(
                 conversationStore, messageStore, generationStore, activeRegistry, modelGateway, quotaUsage,
-                auditPort, clockPort, defaultMaxTokens);
+                auditPort, clockPort, defaultMaxTokens, userMemories);
     }
 
     @Bean

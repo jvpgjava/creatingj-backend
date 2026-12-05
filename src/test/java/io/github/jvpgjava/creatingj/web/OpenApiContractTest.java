@@ -99,6 +99,10 @@ class OpenApiContractTest {
         assertThat(generated.path("paths").has("/api/v1/runner/tasks/{taskId}/approvals")).isTrue();
         assertThat(generated.path("paths").has("/api/v1/runner/tasks/{taskId}/complete")).isTrue();
         assertThat(generated.path("paths").has("/api/v1/admin/maintenance/retention")).isTrue();
+        assertThat(generated.path("paths").has("/api/v1/memories")).isTrue();
+        assertThat(generated.path("paths").has("/api/v1/memories/{memoryId}")).isTrue();
+        assertThat(generated.path("paths").has("/api/v1/memories/import")).isTrue();
+        assertThat(generated.path("paths").has("/api/v1/memories/export")).isTrue();
         assertThat(generated.path("components").path("securitySchemes").has("bearerAuth")).isTrue();
         assertThat(generated.path("components").path("securitySchemes").has("cookieAuth")).isTrue();
         assertThat(generated.path("components").path("securitySchemes").has("deviceTokenAuth")).isTrue();

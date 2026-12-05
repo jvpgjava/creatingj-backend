@@ -21,6 +21,7 @@ import io.github.jvpgjava.creatingj.common.application.port.out.ClockPort;
 import io.github.jvpgjava.creatingj.inference.application.port.in.EnforceQuotaAndRecordUsageUseCase;
 import io.github.jvpgjava.creatingj.inference.application.port.out.ModelGatewayPort;
 import io.github.jvpgjava.creatingj.knowledge.application.port.in.SearchProjectKnowledgeUseCase;
+import io.github.jvpgjava.creatingj.memory.application.port.in.LoadUserMemoryContextUseCase;
 import io.github.jvpgjava.creatingj.project.application.port.out.ProjectStorePort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -45,7 +46,8 @@ public class AgentBeansConfig {
             AgentToolProposalStorePort proposalStore,
             AuditPort auditPort,
             ClockPort clock,
-            AiProviderProperties providerProperties
+            AiProviderProperties providerProperties,
+            LoadUserMemoryContextUseCase userMemories
     ) {
         return new CreateAgentRunInteractor(
                 projectStore,
@@ -57,7 +59,8 @@ public class AgentBeansConfig {
                 proposalStore,
                 auditPort,
                 clock,
-                providerProperties.chatModel()
+                providerProperties.chatModel(),
+                userMemories
         );
     }
 

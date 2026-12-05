@@ -27,6 +27,7 @@ import io.github.jvpgjava.creatingj.inference.domain.PromptMessage;
 import io.github.jvpgjava.creatingj.inference.domain.TokenUsage;
 import io.github.jvpgjava.creatingj.inference.domain.UsageOutcome;
 import io.github.jvpgjava.creatingj.inference.domain.UsageSource;
+import io.github.jvpgjava.creatingj.memory.application.port.in.LoadUserMemoryContextUseCase;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -45,6 +46,7 @@ public final class SendMessageInteractor implements SendMessageUseCase {
     private final AuditPort auditPort;
     private final ClockPort clock;
     private final int defaultMaxTokens;
+    private final LoadUserMemoryContextUseCase userMemories;
 
     public SendMessageInteractor(
             ConversationStorePort conversationStore,
@@ -56,6 +58,30 @@ public final class SendMessageInteractor implements SendMessageUseCase {
             ClockPort clock,
             int defaultMaxTokens
     ) {
+        this(
+                conversationStore,
+                messageStore,
+                generationStore,
+                modelGateway,
+                quotaUsage,
+                auditPort,
+                clock,
+                defaultMaxTokens,
+                LoadUserMemoryContextUseCase.NOOP
+        );
+    }
+
+    public SendMessageInteractor(
+            ConversationStorePort conversationStore,
+            MessageStorePort messageStore,
+            GenerationStorePort generationStore,
+            ModelGatewayPort modelGateway,
+            EnforceQuotaAndRecordUsageUseCase quotaUsage,
+            AuditPort auditPort,
+            ClockPort clock,
+            int defaultMaxTokens,
+            LoadUserMemoryContextUseCase userMemories
+    ) {
         this.conversationStore = conversationStore;
         this.messageStore = messageStore;
         this.generationStore = generationStore;
@@ -64,6 +90,7 @@ public final class SendMessageInteractor implements SendMessageUseCase {
         this.auditPort = auditPort;
         this.clock = clock;
         this.defaultMaxTokens = defaultMaxTokens;
+        this.userMemories = userMemories == null ? LoadUserMemoryContextUseCase.NOOP : userMemories;
     }
 
     @Override
@@ -135,7 +162,8 @@ public final class SendMessageInteractor implements SendMessageUseCase {
             }
 
             List<ChatMessage> history = messageStore.findByConversationOrderBySequenceAsc(conversation.id());
-            List<PromptMessage> promptMessages = PromptWindowAssembler.assemble(history);
+            String memoryContext = userMemories.formatActiveMemories(command.actorUserId());
+            List<PromptMessage> promptMessages = PromptWindowAssembler.assemble(history, memoryContext);
             promptChars = promptMessages.stream().mapToInt(m -> m.content().length()).sum();
             GenerationRequest request = new GenerationRequest(
                     conversation.modelId(),
