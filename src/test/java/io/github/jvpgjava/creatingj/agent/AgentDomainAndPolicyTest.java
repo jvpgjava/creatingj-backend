@@ -288,4 +288,31 @@ class AgentDomainAndPolicyTest {
         WorkspaceContextBundle truncBundle = new WorkspaceContextBundle(List.of(large));
         assertThat(truncBundle.formatUntrustedContext(400)).endsWith("</untrusted_workspace_context>");
     }
+
+    @Test
+    void shouldRequireApprovalForValidNativeE2eBrowserAndDesktopToolsAndDenyUnsafeTargets() {
+        var validBrowser = ToolExecutionPolicyEngine.evaluate(
+                new ProposedToolAction("BROWSER_TEST", null, "http://localhost:4200/login", "Smoke E2E"));
+        assertThat(validBrowser.policyDecision()).isEqualTo(ToolPolicyDecision.REQUIRES_APPROVAL);
+
+        var fileUrlBrowser = ToolExecutionPolicyEngine.evaluate(
+                new ProposedToolAction("BROWSER_TEST", null, "file:///etc/passwd", "Exfiltrate"));
+        assertThat(fileUrlBrowser.policyDecision()).isEqualTo(ToolPolicyDecision.DENIED_BY_POLICY);
+
+        var validE2e = ToolExecutionPolicyEngine.evaluate(
+                new ProposedToolAction("E2E_RUN", ".creatingj/e2e/smoke.yaml", null, "Run native E2E"));
+        assertThat(validE2e.policyDecision()).isEqualTo(ToolPolicyDecision.REQUIRES_APPROVAL);
+
+        var invalidE2e = ToolExecutionPolicyEngine.evaluate(
+                new ProposedToolAction("E2E_RUN", "../../evil.sh", null, "Traversal"));
+        assertThat(invalidE2e.policyDecision()).isEqualTo(ToolPolicyDecision.DENIED_BY_POLICY);
+
+        var validDesktop = ToolExecutionPolicyEngine.evaluate(
+                new ProposedToolAction("DESKTOP_ACTION", null, "screenshot window=CreatingJ", "Capture app"));
+        assertThat(validDesktop.policyDecision()).isEqualTo(ToolPolicyDecision.REQUIRES_APPROVAL);
+
+        var dangerousDesktop = ToolExecutionPolicyEngine.evaluate(
+                new ProposedToolAction("DESKTOP_ACTION", null, "hotkey win+r", "Open run dialog"));
+        assertThat(dangerousDesktop.policyDecision()).isEqualTo(ToolPolicyDecision.DENIED_BY_POLICY);
+    }
 }

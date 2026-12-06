@@ -7,6 +7,9 @@ public enum AgentToolName {
     SEARCH_CODE,
     WRITE_FILE,
     RUN_COMMAND,
+    BROWSER_TEST,
+    DESKTOP_ACTION,
+    E2E_RUN,
     UNKNOWN;
 
     public static AgentToolName fromRaw(String raw) {
@@ -19,6 +22,9 @@ public enum AgentToolName {
             case "SEARCH_CODE" -> SEARCH_CODE;
             case "WRITE_FILE" -> WRITE_FILE;
             case "RUN_COMMAND" -> RUN_COMMAND;
+            case "BROWSER_TEST" -> BROWSER_TEST;
+            case "DESKTOP_ACTION" -> DESKTOP_ACTION;
+            case "E2E_RUN" -> E2E_RUN;
             default -> UNKNOWN;
         };
     }

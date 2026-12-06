@@ -92,7 +92,11 @@ public final class ToolExecutionPolicyEngine {
             "swift build",
             "git status",
             "git diff",
-            "git log"
+            "git log",
+            "creatingj e2e run",
+            "creatingj browser snapshot",
+            "creatingj desktop windows",
+            "creatingj desktop screenshot"
     );
 
     private static final Set<String> FORBIDDEN_WRITE_FILENAMES = Set.of(
@@ -191,6 +195,9 @@ public final class ToolExecutionPolicyEngine {
             case READ_FILE, SEARCH_CODE -> evaluateReadTool(tool, action.targetPath());
             case WRITE_FILE -> evaluateWriteTool(action.targetPath());
             case RUN_COMMAND -> evaluateCommandTool(action.commandText());
+            case BROWSER_TEST -> evaluateBrowserTestTool(action.commandText());
+            case E2E_RUN -> evaluateE2eRunTool(action.targetPath());
+            case DESKTOP_ACTION -> evaluateDesktopActionTool(action.commandText());
             case UNKNOWN -> new Evaluation(
                     AgentToolName.UNKNOWN,
                     action.targetPath(),
@@ -332,6 +339,115 @@ public final class ToolExecutionPolicyEngine {
                 ToolPolicyDecision.REQUIRES_APPROVAL,
                 ToolApprovalStatus.PENDING,
                 "Comando na allowlist exige aprovacao explicita do usuario."
+        );
+    }
+
+    private static Evaluation evaluateBrowserTestTool(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return new Evaluation(
+                    AgentToolName.BROWSER_TEST,
+                    null,
+                    rawUrl,
+                    ToolPolicyDecision.DENIED_BY_POLICY,
+                    ToolApprovalStatus.DENIED,
+                    "BROWSER_TEST exige URL alvo."
+            );
+        }
+        String trimmed = rawUrl.trim();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        boolean loopbackHttp = lower.startsWith("http://localhost")
+                || lower.startsWith("http://127.0.0.1")
+                || lower.startsWith("http://[::1]");
+        boolean validHttps = lower.startsWith("https://") && trimmed.length() > "https://".length();
+        if ((!loopbackHttp && !validHttps) || KnowledgeIngestionPolicy.containsSecret(trimmed)) {
+            return new Evaluation(
+                    AgentToolName.BROWSER_TEST,
+                    null,
+                    trimmed,
+                    ToolPolicyDecision.DENIED_BY_POLICY,
+                    ToolApprovalStatus.DENIED,
+                    "URL bloqueada para BROWSER_TEST (permitido apenas loopback local ou HTTPS sem segredos)."
+            );
+        }
+        return new Evaluation(
+                AgentToolName.BROWSER_TEST,
+                null,
+                trimmed,
+                ToolPolicyDecision.REQUIRES_APPROVAL,
+                ToolApprovalStatus.PENDING,
+                "Teste E2E em navegador isolado CDP exige aprovacao explicita."
+        );
+    }
+
+    private static Evaluation evaluateE2eRunTool(String rawScenarioPath) {
+        try {
+            String normalizedPath = KnowledgeIngestionPolicy.normalizeAndValidatePath(rawScenarioPath);
+            String lower = normalizedPath.toLowerCase(Locale.ROOT);
+            if (!lower.endsWith(".yaml") && !lower.endsWith(".yml") && !lower.endsWith(".json")) {
+                return new Evaluation(
+                        AgentToolName.E2E_RUN,
+                        normalizedPath,
+                        null,
+                        ToolPolicyDecision.DENIED_BY_POLICY,
+                        ToolApprovalStatus.DENIED,
+                        "Cenario E2E deve ser um arquivo .yaml, .yml ou .json dentro do workspace."
+                );
+            }
+            return new Evaluation(
+                    AgentToolName.E2E_RUN,
+                    normalizedPath,
+                    "creatingj e2e run " + normalizedPath,
+                    ToolPolicyDecision.REQUIRES_APPROVAL,
+                    ToolApprovalStatus.PENDING,
+                    "Execucao de cenario E2E nativo exige aprovacao explicita do usuario."
+            );
+        } catch (DomainException ex) {
+            return new Evaluation(
+                    AgentToolName.E2E_RUN,
+                    rawScenarioPath,
+                    null,
+                    ToolPolicyDecision.DENIED_BY_POLICY,
+                    ToolApprovalStatus.DENIED,
+                    "Caminho de cenario E2E bloqueado por politica do workspace."
+            );
+        }
+    }
+
+    private static Evaluation evaluateDesktopActionTool(String rawAction) {
+        if (rawAction == null || rawAction.isBlank()) {
+            return new Evaluation(
+                    AgentToolName.DESKTOP_ACTION,
+                    null,
+                    rawAction,
+                    ToolPolicyDecision.DENIED_BY_POLICY,
+                    ToolApprovalStatus.DENIED,
+                    "DESKTOP_ACTION exige descricao da acao."
+            );
+        }
+        String trimmed = rawAction.trim();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        if (KnowledgeIngestionPolicy.containsSecret(trimmed)
+                || lower.contains("win+r")
+                || lower.contains("meta+r")
+                || lower.contains("ctrl+alt+del")
+                || lower.contains("alt+f4")
+                || PromptSecurityGuard.inspectInput(trimmed).blocked()) {
+            return new Evaluation(
+                    AgentToolName.DESKTOP_ACTION,
+                    null,
+                    trimmed,
+                    ToolPolicyDecision.DENIED_BY_POLICY,
+                    ToolApprovalStatus.DENIED,
+                    "Acao de desktop bloqueada por politica de seguranca."
+            );
+        }
+        return new Evaluation(
+                AgentToolName.DESKTOP_ACTION,
+                null,
+                trimmed,
+                ToolPolicyDecision.REQUIRES_APPROVAL,
+                ToolApprovalStatus.PENDING,
+                "Controle de desktop (mouse/teclado/janelas) exige aprovacao explicita."
         );
     }
 
