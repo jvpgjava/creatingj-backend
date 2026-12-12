@@ -6,7 +6,7 @@ pipeline {
     DEPLOY_USER = 'jgrando'
     DEPLOY_HOST = '127.0.0.1'
     SSH_KEY = '/opt/jenkins-home/.ssh/id_ed25519_deploy'
-    API_PORT = '8092'
+    API_PORT = '8093'
     SERVICE_NAME = 'creatingj-backend.service'
   }
 
