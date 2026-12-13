@@ -52,6 +52,9 @@ springdoc:
 creatingj:
   ai:
     official-docs-grounding-enabled: ${CREATINGJ_AI_OFFICIAL_DOCS_GROUNDING_ENABLED:true}
+    guardrail-judge:
+      enabled: ${CREATINGJ_AI_GUARDRAIL_JUDGE_ENABLED:true}
+      model: ${CREATINGJ_AI_GUARDRAIL_JUDGE_MODEL:}
   docs:
     public-access: false
   provider:

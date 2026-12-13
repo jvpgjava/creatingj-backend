@@ -7,12 +7,14 @@ import io.github.jvpgjava.creatingj.common.application.port.out.ClockPort;
 import io.github.jvpgjava.creatingj.common.domain.DomainException;
 import io.github.jvpgjava.creatingj.common.domain.ErrorCode;
 import io.github.jvpgjava.creatingj.common.domain.FollowUpSuggestionEngine;
+import io.github.jvpgjava.creatingj.common.domain.GuardrailJudgePolicy;
 import io.github.jvpgjava.creatingj.common.domain.MemoryLearningDetector;
 import io.github.jvpgjava.creatingj.common.domain.OutputSecurityGuard;
 import io.github.jvpgjava.creatingj.common.domain.PromptSecurityGuard;
 import io.github.jvpgjava.creatingj.conversation.application.port.in.SendMessageUseCase;
 import io.github.jvpgjava.creatingj.conversation.application.port.out.ConversationStorePort;
 import io.github.jvpgjava.creatingj.conversation.application.port.out.GenerationStorePort;
+import io.github.jvpgjava.creatingj.conversation.application.port.out.GuardrailJudgePort;
 import io.github.jvpgjava.creatingj.conversation.application.port.out.MessageStorePort;
 import io.github.jvpgjava.creatingj.conversation.application.port.out.OfficialDocsGroundingPort;
 import io.github.jvpgjava.creatingj.conversation.domain.ChatMessage;
@@ -53,6 +55,7 @@ public final class SendMessageInteractor implements SendMessageUseCase {
     private final SearchProjectKnowledgeUseCase searchKnowledge;
     private final LoadProjectRulesContextUseCase projectRules;
     private final OfficialDocsGroundingPort officialDocsGrounding;
+    private final GuardrailJudgePort guardrailJudge;
 
     public SendMessageInteractor(
             ConversationStorePort conversationStore,
@@ -148,6 +151,38 @@ public final class SendMessageInteractor implements SendMessageUseCase {
             LoadProjectRulesContextUseCase projectRules,
             OfficialDocsGroundingPort officialDocsGrounding
     ) {
+        this(
+                conversationStore,
+                messageStore,
+                generationStore,
+                modelGateway,
+                quotaUsage,
+                auditPort,
+                clock,
+                defaultMaxTokens,
+                userMemories,
+                searchKnowledge,
+                projectRules,
+                officialDocsGrounding,
+                GuardrailJudgePort.NOOP
+        );
+    }
+
+    public SendMessageInteractor(
+            ConversationStorePort conversationStore,
+            MessageStorePort messageStore,
+            GenerationStorePort generationStore,
+            ModelGatewayPort modelGateway,
+            EnforceQuotaAndRecordUsageUseCase quotaUsage,
+            AuditPort auditPort,
+            ClockPort clock,
+            int defaultMaxTokens,
+            LoadUserMemoryContextUseCase userMemories,
+            SearchProjectKnowledgeUseCase searchKnowledge,
+            LoadProjectRulesContextUseCase projectRules,
+            OfficialDocsGroundingPort officialDocsGrounding,
+            GuardrailJudgePort guardrailJudge
+    ) {
         this.conversationStore = conversationStore;
         this.messageStore = messageStore;
         this.generationStore = generationStore;
@@ -162,6 +197,7 @@ public final class SendMessageInteractor implements SendMessageUseCase {
         this.officialDocsGrounding = officialDocsGrounding == null
                 ? OfficialDocsGroundingPort.NOOP
                 : officialDocsGrounding;
+        this.guardrailJudge = guardrailJudge == null ? GuardrailJudgePort.NOOP : guardrailJudge;
     }
 
     @Override
@@ -267,19 +303,33 @@ public final class SendMessageInteractor implements SendMessageUseCase {
             Instant finishedAt = clock.now();
             OutputSecurityGuard.SanitizedOutput sanitized =
                     OutputSecurityGuard.inspectAndSanitize(completion.content(), true);
-            if (!sanitized.flags().isEmpty()) {
+            List<String> combinedFlags = new ArrayList<>(sanitized.flags());
+            String assistantContent = sanitized.content();
+            if (!sanitized.replaced()) {
+                GuardrailJudgePolicy.JudgeVerdict judgeVerdict = guardrailJudge.evaluate(
+                        conversation.modelId(),
+                        command.content(),
+                        assistantContent,
+                        projectCtx.rulesContext(),
+                        !officialDocs.isBlank()
+                );
+                if (judgeVerdict.violation()) {
+                    combinedFlags.add("judge_violation:" + judgeVerdict.reason());
+                    assistantContent = assistantContent + GuardrailJudgePolicy.formatAdvisoryBlock(judgeVerdict);
+                }
+            }
+            if (!combinedFlags.isEmpty()) {
                 auditPort.record(AuditEvent.of(
                         UUID.randomUUID(),
                         command.actorUserId().value(),
                         command.actorUserId().value(),
                         AuditAction.GUARDRAIL_TRIGGERED,
                         sanitized.replaced() ? "REPLACED" : "REDACTED",
-                        "outputFlags=" + String.join(",", sanitized.flags())
+                        "outputFlags=" + String.join(",", combinedFlags)
                                 + " conversationId=" + conversation.id().value(),
                         finishedAt
                 ));
             }
-            String assistantContent = sanitized.content();
 
             reportedUsage = completion.usage();
             completionChars = assistantContent.length();
@@ -310,7 +360,7 @@ public final class SendMessageInteractor implements SendMessageUseCase {
                     assistantMessage,
                     completed,
                     List.copyOf(followUps),
-                    sanitized.flags()
+                    List.copyOf(combinedFlags)
             );
         } catch (ModelProviderException ex) {
             Instant failedAt = clock.now();

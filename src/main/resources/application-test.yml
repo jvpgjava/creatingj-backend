@@ -7,6 +7,9 @@ spring:
 creatingj:
   ai:
     official-docs-grounding-enabled: false
+    guardrail-judge:
+      enabled: false
+      model: ""
   persistence:
     jdbc:
       enabled: false
