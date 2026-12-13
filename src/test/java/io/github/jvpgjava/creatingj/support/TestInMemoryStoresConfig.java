@@ -52,9 +52,12 @@ import io.github.jvpgjava.creatingj.maintenance.application.port.out.DataRetenti
 import io.github.jvpgjava.creatingj.memory.application.port.out.UserMemoryStorePort;
 import io.github.jvpgjava.creatingj.memory.domain.MemoryId;
 import io.github.jvpgjava.creatingj.memory.domain.UserMemory;
+import io.github.jvpgjava.creatingj.project.application.port.out.ProjectRuleStorePort;
 import io.github.jvpgjava.creatingj.project.application.port.out.ProjectStorePort;
 import io.github.jvpgjava.creatingj.project.domain.Project;
 import io.github.jvpgjava.creatingj.project.domain.ProjectId;
+import io.github.jvpgjava.creatingj.project.domain.ProjectRule;
+import io.github.jvpgjava.creatingj.project.domain.ProjectRuleId;
 import io.github.jvpgjava.creatingj.task.application.port.out.RemoteTaskStorePort;
 import io.github.jvpgjava.creatingj.task.application.port.out.TaskEventStorePort;
 import io.github.jvpgjava.creatingj.task.application.port.out.ToolApprovalStorePort;
@@ -851,6 +854,66 @@ public class TestInMemoryStoresConfig {
                     return false;
                 }
                 return store.remove(memoryId, existing);
+            }
+        };
+    }
+
+    @Bean
+    public ProjectRuleStorePort testProjectRuleStorePort() {
+        return new ProjectRuleStorePort() {
+            private final Map<ProjectRuleId, ProjectRule> store = new ConcurrentHashMap<>();
+
+            @Override
+            public ProjectRule save(ProjectRule rule) {
+                store.put(rule.id(), rule);
+                return rule;
+            }
+
+            @Override
+            public Optional<ProjectRule> findByIdAndProject(
+                    ProjectRuleId ruleId,
+                    ProjectId projectId,
+                    UserId ownerUserId
+            ) {
+                return Optional.ofNullable(store.get(ruleId))
+                        .filter(r -> r.projectId().equals(projectId) && r.ownerUserId().equals(ownerUserId));
+            }
+
+            @Override
+            public Optional<ProjectRule> findByProjectAndContentHash(ProjectId projectId, String contentHash) {
+                return store.values().stream()
+                        .filter(r -> r.projectId().equals(projectId) && r.contentHash().equals(contentHash))
+                        .findFirst();
+            }
+
+            @Override
+            public List<ProjectRule> findByProjectOrderByPriority(ProjectId projectId, UserId ownerUserId) {
+                return store.values().stream()
+                        .filter(r -> r.projectId().equals(projectId) && r.ownerUserId().equals(ownerUserId))
+                        .sorted(Comparator.comparingInt(ProjectRule::priority)
+                                .thenComparing(ProjectRule::updatedAt, Comparator.reverseOrder()))
+                        .toList();
+            }
+
+            @Override
+            public List<ProjectRule> findEnabledByProject(ProjectId projectId, UserId ownerUserId) {
+                return store.values().stream()
+                        .filter(r -> r.projectId().equals(projectId)
+                                && r.ownerUserId().equals(ownerUserId)
+                                && r.enabled())
+                        .sorted(Comparator.comparingInt(ProjectRule::priority)
+                                .thenComparing(ProjectRule::updatedAt, Comparator.reverseOrder()))
+                        .toList();
+            }
+
+            @Override
+            public void deleteByIdAndProject(ProjectRuleId ruleId, ProjectId projectId, UserId ownerUserId) {
+                ProjectRule existing = store.get(ruleId);
+                if (existing != null
+                        && existing.projectId().equals(projectId)
+                        && existing.ownerUserId().equals(ownerUserId)) {
+                    store.remove(ruleId, existing);
+                }
             }
         };
     }

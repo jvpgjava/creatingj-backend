@@ -8,6 +8,12 @@ import jakarta.validation.constraints.Size;
 public record SendMessageRequest(
         @Schema(description = "Texto da mensagem a ser enviada ao modelo",
                 example = "Quais camadas fazem parte do monólito modular hexagonal do CreatingJ?")
-        @NotBlank @Size(max = 16000) String content
+        @NotBlank @Size(max = 16000) String content,
+        @Schema(description = "ID opcional de projeto para ativar RAG automatico e regras de negocio do projeto")
+        @Size(max = 64) String projectId
 ) {
+
+    public SendMessageRequest(String content) {
+        this(content, null);
+    }
 }

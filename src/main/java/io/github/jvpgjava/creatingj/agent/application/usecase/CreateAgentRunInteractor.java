@@ -19,6 +19,7 @@ import io.github.jvpgjava.creatingj.audit.domain.AuditAction;
 import io.github.jvpgjava.creatingj.audit.domain.AuditEvent;
 import io.github.jvpgjava.creatingj.common.application.port.out.ClockPort;
 import io.github.jvpgjava.creatingj.common.domain.DomainException;
+import io.github.jvpgjava.creatingj.common.domain.EngineeringIntentRouter;
 import io.github.jvpgjava.creatingj.common.domain.ErrorCode;
 import io.github.jvpgjava.creatingj.common.domain.OutputSecurityGuard;
 import io.github.jvpgjava.creatingj.common.domain.PromptSecurityGuard;
@@ -37,6 +38,7 @@ import io.github.jvpgjava.creatingj.knowledge.domain.KnowledgeSearchMatch;
 import io.github.jvpgjava.creatingj.knowledge.domain.MultiQueryRagDecomposer;
 import io.github.jvpgjava.creatingj.knowledge.domain.RagContextFormatter;
 import io.github.jvpgjava.creatingj.memory.application.port.in.LoadUserMemoryContextUseCase;
+import io.github.jvpgjava.creatingj.project.application.port.in.LoadProjectRulesContextUseCase;
 import io.github.jvpgjava.creatingj.project.application.port.out.ProjectStorePort;
 
 import java.time.Instant;
@@ -67,7 +69,11 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
                     + "linguagem do projeto (mvn/gradle test/verify, npm/pnpm/yarn test/build/lint, pytest/ruff/mypy, "
                     + "cargo test/check/clippy, go test/vet, dotnet test/build, flutter/dart test, git status/diff, "
                     + "creatingj e2e run). Para testes visuais/E2E sem Playwright, prefira BROWSER_TEST, E2E_RUN "
-                    + "ou DESKTOP_ACTION (sempre sujeitos a aprovacao humana no dispositivo local).";
+                    + "ou DESKTOP_ACTION (sempre sujeitos a aprovacao humana no dispositivo local).\n"
+                    + "4. Spec-First, Regras de Negocio e Clean Code: antes de propor WRITE_FILE, explicite em "
+                    + "planSummary quais invariantes de negocio/dominio sao impactadas, garanta codigo limpo "
+                    + "(funcoes coesas, tipagem forte, zero duplicacao, baixo acoplamento, fail-fast) e inclua "
+                    + "proposta de testes automatizados cobrindo caminho feliz e casos de borda.";
 
     private final ProjectStorePort projectStore;
     private final SearchProjectKnowledgeUseCase searchKnowledge;
@@ -80,6 +86,7 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
     private final ClockPort clock;
     private final String defaultModelId;
     private final LoadUserMemoryContextUseCase userMemories;
+    private final LoadProjectRulesContextUseCase projectRules;
 
     public CreateAgentRunInteractor(
             ProjectStorePort projectStore,
@@ -104,7 +111,8 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
                 auditPort,
                 clock,
                 defaultModelId,
-                LoadUserMemoryContextUseCase.NOOP
+                LoadUserMemoryContextUseCase.NOOP,
+                LoadProjectRulesContextUseCase.NOOP
         );
     }
 
@@ -121,6 +129,36 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
             String defaultModelId,
             LoadUserMemoryContextUseCase userMemories
     ) {
+        this(
+                projectStore,
+                searchKnowledge,
+                modelGateway,
+                planParser,
+                quotaAndUsage,
+                runStore,
+                proposalStore,
+                auditPort,
+                clock,
+                defaultModelId,
+                userMemories,
+                LoadProjectRulesContextUseCase.NOOP
+        );
+    }
+
+    public CreateAgentRunInteractor(
+            ProjectStorePort projectStore,
+            SearchProjectKnowledgeUseCase searchKnowledge,
+            ModelGatewayPort modelGateway,
+            AgentPlanParserPort planParser,
+            EnforceQuotaAndRecordUsageUseCase quotaAndUsage,
+            AgentRunStorePort runStore,
+            AgentToolProposalStorePort proposalStore,
+            AuditPort auditPort,
+            ClockPort clock,
+            String defaultModelId,
+            LoadUserMemoryContextUseCase userMemories,
+            LoadProjectRulesContextUseCase projectRules
+    ) {
         this.projectStore = projectStore;
         this.searchKnowledge = searchKnowledge;
         this.modelGateway = modelGateway;
@@ -132,6 +170,7 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
         this.clock = clock;
         this.defaultModelId = defaultModelId;
         this.userMemories = userMemories == null ? LoadUserMemoryContextUseCase.NOOP : userMemories;
+        this.projectRules = projectRules == null ? LoadProjectRulesContextUseCase.NOOP : projectRules;
     }
 
     @Override
@@ -184,7 +223,10 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
         }
 
         String memoryContext = userMemories.formatActiveMemories(command.actorUserId());
-        List<PromptMessage> promptMessages = buildPromptMessages(goal, workspace, ragMatches, memoryContext);
+        String rulesContext = projectRules.formatActiveRules(command.actorUserId(), command.projectId());
+        EngineeringIntentRouter.RouteProfile routeProfile = EngineeringIntentRouter.route(goal);
+        List<PromptMessage> promptMessages = buildPromptMessages(
+                goal, workspace, ragMatches, memoryContext, rulesContext, routeProfile);
         int promptChars = promptMessages.stream().mapToInt(m -> m.content().length()).sum();
 
         quotaAndUsage.acquirePermit(command.actorUserId());
@@ -194,7 +236,8 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
         UsageOutcome outcome = UsageOutcome.FAILED;
         ModelCompletionResult completion;
         try {
-            completion = modelGateway.complete(new GenerationRequest(modelId, promptMessages, AGENT_MAX_TOKENS, 0.2));
+            completion = modelGateway.complete(new GenerationRequest(
+                    modelId, promptMessages, AGENT_MAX_TOKENS, routeProfile.recommendedTemperature()));
             reportedUsage = completion.usage();
             completionChars = completion.content() == null ? 0 : completion.content().length();
             outcome = UsageOutcome.COMPLETED;
@@ -305,10 +348,19 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
             String goal,
             WorkspaceContextBundle workspace,
             List<KnowledgeSearchMatch> ragMatches,
-            String memoryContext
+            String memoryContext,
+            String projectRulesContext,
+            EngineeringIntentRouter.RouteProfile routeProfile
     ) {
         List<PromptMessage> messages = new ArrayList<>();
-        messages.add(new PromptMessage(ChatRole.SYSTEM, SYSTEM_PROMPT));
+        StringBuilder sys = new StringBuilder(SYSTEM_PROMPT);
+        if (routeProfile != null && routeProfile.playbookPrompt() != null && !routeProfile.playbookPrompt().isBlank()) {
+            sys.append("\n\n").append(routeProfile.playbookPrompt());
+        }
+        if (projectRulesContext != null && !projectRulesContext.isBlank()) {
+            sys.append("\n\n").append(projectRulesContext);
+        }
+        messages.add(new PromptMessage(ChatRole.SYSTEM, sys.toString()));
         StringBuilder userPrompt = new StringBuilder();
         userPrompt.append("Objetivo do usuario:\n").append(goal);
         if (memoryContext != null && !memoryContext.isBlank()) {

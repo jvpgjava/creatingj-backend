@@ -30,7 +30,9 @@ import io.github.jvpgjava.creatingj.inference.domain.ProviderFailureKind;
 import io.github.jvpgjava.creatingj.inference.domain.TokenUsage;
 import io.github.jvpgjava.creatingj.inference.domain.UsageOutcome;
 import io.github.jvpgjava.creatingj.inference.domain.UsageSource;
+import io.github.jvpgjava.creatingj.knowledge.application.port.in.SearchProjectKnowledgeUseCase;
 import io.github.jvpgjava.creatingj.memory.application.port.in.LoadUserMemoryContextUseCase;
+import io.github.jvpgjava.creatingj.project.application.port.in.LoadProjectRulesContextUseCase;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -40,8 +42,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 public final class StreamMessageGenerationInteractor implements StreamMessageGenerationUseCase {
-
-    private static final double DEFAULT_TEMPERATURE = 0.2;
 
     private final ConversationStorePort conversationStore;
     private final MessageStorePort messageStore;
@@ -53,6 +53,8 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
     private final ClockPort clock;
     private final int defaultMaxTokens;
     private final LoadUserMemoryContextUseCase userMemories;
+    private final SearchProjectKnowledgeUseCase searchKnowledge;
+    private final LoadProjectRulesContextUseCase projectRules;
 
     public StreamMessageGenerationInteractor(
             ConversationStorePort conversationStore,
@@ -75,7 +77,9 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
                 auditPort,
                 clock,
                 defaultMaxTokens,
-                LoadUserMemoryContextUseCase.NOOP
+                LoadUserMemoryContextUseCase.NOOP,
+                null,
+                LoadProjectRulesContextUseCase.NOOP
         );
     }
 
@@ -91,6 +95,36 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
             int defaultMaxTokens,
             LoadUserMemoryContextUseCase userMemories
     ) {
+        this(
+                conversationStore,
+                messageStore,
+                generationStore,
+                activeRegistry,
+                modelGateway,
+                quotaUsage,
+                auditPort,
+                clock,
+                defaultMaxTokens,
+                userMemories,
+                null,
+                LoadProjectRulesContextUseCase.NOOP
+        );
+    }
+
+    public StreamMessageGenerationInteractor(
+            ConversationStorePort conversationStore,
+            MessageStorePort messageStore,
+            GenerationStorePort generationStore,
+            ActiveGenerationRegistryPort activeRegistry,
+            ModelGatewayPort modelGateway,
+            EnforceQuotaAndRecordUsageUseCase quotaUsage,
+            AuditPort auditPort,
+            ClockPort clock,
+            int defaultMaxTokens,
+            LoadUserMemoryContextUseCase userMemories,
+            SearchProjectKnowledgeUseCase searchKnowledge,
+            LoadProjectRulesContextUseCase projectRules
+    ) {
         this.conversationStore = conversationStore;
         this.messageStore = messageStore;
         this.generationStore = generationStore;
@@ -101,6 +135,8 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
         this.clock = clock;
         this.defaultMaxTokens = defaultMaxTokens;
         this.userMemories = userMemories == null ? LoadUserMemoryContextUseCase.NOOP : userMemories;
+        this.searchKnowledge = searchKnowledge;
+        this.projectRules = projectRules == null ? LoadProjectRulesContextUseCase.NOOP : projectRules;
     }
 
     @Override
@@ -175,13 +211,27 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
 
             List<ChatMessage> history = messageStore.findByConversationOrderBySequenceAsc(conversation.id());
             String memoryContext = userMemories.formatActiveMemories(command.actorUserId());
-            List<PromptMessage> promptMessages = PromptWindowAssembler.assemble(history, memoryContext);
+            ChatProjectContextResolver.ResolvedProjectContext projectCtx = ChatProjectContextResolver.resolve(
+                    command.actorUserId(),
+                    command.projectId(),
+                    command.content(),
+                    history,
+                    searchKnowledge,
+                    projectRules
+            );
+            PromptWindowAssembler.AssembledPrompt assembled = PromptWindowAssembler.assembleDetailed(
+                    history,
+                    memoryContext,
+                    projectCtx.rulesContext(),
+                    projectCtx.ragContext()
+            );
+            List<PromptMessage> promptMessages = assembled.messages();
             promptChars = promptMessages.stream().mapToInt(m -> m.content().length()).sum();
             GenerationRequest request = new GenerationRequest(
                     conversation.modelId(),
                     promptMessages,
                     defaultMaxTokens,
-                    DEFAULT_TEMPERATURE
+                    assembled.routeProfile().recommendedTemperature()
             );
 
             StreamingBlockOutputGuard blockGuard = new StreamingBlockOutputGuard();

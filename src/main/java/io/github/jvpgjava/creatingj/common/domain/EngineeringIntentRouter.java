@@ -35,18 +35,29 @@ public final class EngineeringIntentRouter {
             - Previna problemas de N+1, lock excessivo e scans sequenciais desnecessarios; valide tipos e transacoes.
             """;
 
+    private static final String PLAYBOOK_BUSINESS_RULE = """
+            # Playbook Ativo: Regras de Negocio e Modelagem de Dominio (BUSINESS_RULE_AND_DOMAIN)
+            - Antes de escrever codigo, explicite: invariantes de dominio, pre-condicoes, pos-condicoes, \
+            estados invalidos impossiveis de representar e efeitos colaterais (idempotencia, concorrencia, transacoes).
+            - Modele regras de negocio no nucleo de dominio puro (Value Objects, Entities, Domain Services), \
+            completamente isoladas de controllers HTTP, ORM/SQL ou UI.
+            - Liste cenarios de aceite claros (caminho feliz, limites, duplicidade e falhas de negocio) e valide \
+            todos com testes unitarios rapidos e deterministas.
+            """;
+
     private static final String PLAYBOOK_ARCHITECTURE = """
             # Playbook Ativo: Arquitetura Limpa e Refatoracao (ARCHITECTURE_AND_REFACTOR)
             - Mantenha separacao clara de responsabilidades: regras de negocio/dominio desacopladas de frameworks, \
             transporte HTTP, UI e persistencia.
-            - Priorize imutabilidade, tipagem forte, nomes expressivos, funcoes coesas e baixo acoplamento em \
-            qualquer linguagem ou paradigma.
+            - Priorize imutabilidade, tipagem forte, nomes expressivos, funcoes curtas e coesas (early return, \
+            sem aninhamento profundo), zero codigo duplicado e baixo acoplamento em qualquer linguagem ou paradigma.
             """;
 
     private static final String PLAYBOOK_GENERAL = """
             # Playbook Ativo: Engenharia de Software Multi-Linguagem (GENERAL_ENGINEERING)
             - Adapte-se idiomaticamente a linguagem, runtime e framework solicitados pelo desenvolvedor.
-            - Entregue codigo completo, compilavel/executavel, legivel, seguro por padrao e facil de testar.
+            - Entregue codigo limpo, completo, compilavel/executavel, com nomes claros ligados ao dominio, \
+            funcoes coesas, tratamento explicito de erros, seguro por padrao e facil de testar.
             """;
 
     private EngineeringIntentRouter() {
@@ -56,7 +67,25 @@ public final class EngineeringIntentRouter {
         String norm = PromptSecurityGuard.normalize(userMessage);
         EngineeringIntent intent = classifyIntent(norm);
         List<String> detectedStacks = detectStacks(norm);
-        return new RouteProfile(intent, detectedStacks, buildPlaybookSection(intent, detectedStacks));
+        return new RouteProfile(
+                intent,
+                detectedStacks,
+                buildPlaybookSection(intent, detectedStacks),
+                recommendedTemperatureFor(intent)
+        );
+    }
+
+    public static double recommendedTemperatureFor(EngineeringIntent intent) {
+        if (intent == null) {
+            return 0.2;
+        }
+        return switch (intent) {
+            case DEBUG_AND_FIX -> 0.08;
+            case SECURITY_AND_AUTH, DATABASE_AND_DATA -> 0.10;
+            case BUSINESS_RULE_AND_DOMAIN, TESTING_AND_QA -> 0.15;
+            case ARCHITECTURE_AND_REFACTOR -> 0.20;
+            case GENERAL_ENGINEERING -> 0.25;
+        };
     }
 
     public static EngineeringIntent classifyIntent(String normalizedText) {
@@ -87,8 +116,16 @@ public final class EngineeringIntentRouter {
             return EngineeringIntent.DATABASE_AND_DATA;
         }
         if (containsAny(normalizedText,
+                "regra de negocio", "regras de negocio", "invariante", "fluxo de negocio",
+                "caso de uso", "usecase", "criterio de aceite", "bdd", "gherkin",
+                "idempotenc", "saldo ", "fatura", "cobranca", "pagamento", "estoque",
+                "desconto", "comissao", "assinatura", "plano ", "quota", "limite diario",
+                "permissao", "aprovacao", "requisito funcional")) {
+            return EngineeringIntent.BUSINESS_RULE_AND_DOMAIN;
+        }
+        if (containsAny(normalizedText,
                 "arquitetura", "hexagonal", "clean architecture", "ddd", "solid", "refator",
-                "refactor", "monolito", "microservico", "desacopl", "design pattern")) {
+                "refactor", "monolito", "microservico", "desacopl", "design pattern", "clean code")) {
             return EngineeringIntent.ARCHITECTURE_AND_REFACTOR;
         }
         return EngineeringIntent.GENERAL_ENGINEERING;
@@ -148,6 +185,7 @@ public final class EngineeringIntentRouter {
             case TESTING_AND_QA -> PLAYBOOK_TESTING;
             case SECURITY_AND_AUTH -> PLAYBOOK_SECURITY;
             case DATABASE_AND_DATA -> PLAYBOOK_DATABASE;
+            case BUSINESS_RULE_AND_DOMAIN -> PLAYBOOK_BUSINESS_RULE;
             case ARCHITECTURE_AND_REFACTOR -> PLAYBOOK_ARCHITECTURE;
             case GENERAL_ENGINEERING -> PLAYBOOK_GENERAL;
         };
@@ -173,6 +211,7 @@ public final class EngineeringIntentRouter {
         TESTING_AND_QA,
         SECURITY_AND_AUTH,
         DATABASE_AND_DATA,
+        BUSINESS_RULE_AND_DOMAIN,
         ARCHITECTURE_AND_REFACTOR,
         GENERAL_ENGINEERING
     }
@@ -180,7 +219,16 @@ public final class EngineeringIntentRouter {
     public record RouteProfile(
             EngineeringIntent intent,
             List<String> detectedStacks,
-            String playbookPrompt
+            String playbookPrompt,
+            double recommendedTemperature
     ) {
+
+        public RouteProfile(
+                EngineeringIntent intent,
+                List<String> detectedStacks,
+                String playbookPrompt
+        ) {
+            this(intent, detectedStacks, playbookPrompt, recommendedTemperatureFor(intent));
+        }
     }
 }

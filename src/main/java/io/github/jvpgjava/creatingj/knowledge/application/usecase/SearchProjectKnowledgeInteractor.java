@@ -7,6 +7,7 @@ import io.github.jvpgjava.creatingj.knowledge.application.port.out.EmbeddingPort
 import io.github.jvpgjava.creatingj.knowledge.application.port.out.KnowledgeMetricsPort;
 import io.github.jvpgjava.creatingj.knowledge.application.port.out.VectorKnowledgePort;
 import io.github.jvpgjava.creatingj.knowledge.domain.EmbeddingVector;
+import io.github.jvpgjava.creatingj.knowledge.domain.HybridRagRanker;
 import io.github.jvpgjava.creatingj.knowledge.domain.KnowledgeSearchMatch;
 import io.github.jvpgjava.creatingj.project.application.port.out.ProjectStorePort;
 
@@ -52,15 +53,16 @@ public final class SearchProjectKnowledgeInteractor implements SearchProjectKnow
         long startedNanos = System.nanoTime();
         String embeddingVersion = embeddingPort.embeddingVersion();
         EmbeddingVector queryVector = embeddingPort.embedQuery(normalizedQuery);
-        List<KnowledgeSearchMatch> matches = vectorStore.searchHybrid(
+        List<KnowledgeSearchMatch> rawMatches = vectorStore.searchHybrid(
                 query.projectId(),
                 query.actorUserId(),
                 normalizedQuery,
                 queryVector,
                 embeddingVersion,
-                topK,
+                Math.min(MAX_TOP_K, topK * 2),
                 minScore
         );
+        List<KnowledgeSearchMatch> matches = HybridRagRanker.rerankForEngineering(rawMatches, topK, 2);
         long latencyMs = Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
         metricsPort.recordSearch(matches.size(), latencyMs);
         return new Result(query.projectId(), embeddingVersion, latencyMs, matches);

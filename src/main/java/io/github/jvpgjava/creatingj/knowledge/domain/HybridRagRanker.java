@@ -180,6 +180,70 @@ public final class HybridRagRanker {
         return List.copyOf(expanded);
     }
 
+    /**
+     * Re-ranks RAG matches for software engineering: applies a subtle architectural boost for
+     * domain/business-rule/usecase/spec files and caps repeated chunks from the same file so the
+     * context stays diverse.
+     */
+    public static List<KnowledgeSearchMatch> rerankForEngineering(
+            List<KnowledgeSearchMatch> matches,
+            int topK,
+            int maxChunksPerSource
+    ) {
+        if (matches == null || matches.isEmpty()) {
+            return List.of();
+        }
+        int limit = Math.max(1, topK);
+        int perSourceCap = Math.max(1, maxChunksPerSource);
+
+        List<KnowledgeSearchMatch> boosted = new ArrayList<>(matches.size());
+        for (KnowledgeSearchMatch m : matches) {
+            double bonus = architecturalLayerBonus(m.sourcePath());
+            double adjusted = Math.min(1.0, m.score() + bonus);
+            boosted.add(new KnowledgeSearchMatch(
+                    m.sourceId(),
+                    m.sourcePath(),
+                    m.title(),
+                    m.chunkIndex(),
+                    m.excerpt(),
+                    adjusted,
+                    m.embeddingVersion()
+            ));
+        }
+        boosted.sort(Comparator.comparingDouble(KnowledgeSearchMatch::score).reversed()
+                .thenComparingInt(KnowledgeSearchMatch::chunkIndex));
+
+        Map<KnowledgeSourceId, Integer> countsBySource = new HashMap<>();
+        List<KnowledgeSearchMatch> diverse = new ArrayList<>(limit);
+        for (KnowledgeSearchMatch m : boosted) {
+            int seen = countsBySource.getOrDefault(m.sourceId(), 0);
+            if (seen >= perSourceCap) {
+                continue;
+            }
+            countsBySource.put(m.sourceId(), seen + 1);
+            diverse.add(m);
+            if (diverse.size() >= limit) {
+                break;
+            }
+        }
+        return List.copyOf(diverse);
+    }
+
+    private static double architecturalLayerBonus(String sourcePath) {
+        if (sourcePath == null || sourcePath.isBlank()) {
+            return 0.0;
+        }
+        String low = sourcePath.toLowerCase(java.util.Locale.ROOT).replace('\\', '/');
+        if (low.contains("creatingj.md") || low.contains("/rules/") || low.contains("regras")) {
+            return 0.06;
+        }
+        if (low.contains("/domain/") || low.contains("/usecase/") || low.contains("/business/")
+                || low.contains("/service/") || low.contains("/model/")) {
+            return 0.03;
+        }
+        return 0.0;
+    }
+
     private static String chunkKey(KnowledgeSearchMatch match) {
         return match.sourceId().value() + ":" + match.chunkIndex();
     }

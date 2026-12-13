@@ -22,6 +22,12 @@ public final class TextChunker {
                     + "([A-Za-z_][A-Za-z0-9_<>,\\.]*)"
     );
 
+    private static final Pattern CODE_ENDPOINT_DECL = Pattern.compile(
+            "(?m)^\\s*(?:@(?:Get|Post|Put|Patch|Delete|Request)Mapping|@\\w+\\.(?:get|post|put|patch|delete)"
+                    + "|#\\[(?:get|post|put|patch|delete)|Route::(?:get|post|put|patch|delete))"
+                    + "\\s*\\(\\s*[\"']([^\"']+)[\"']"
+    );
+
     private static final Pattern CODE_FUNC_DECL = Pattern.compile(
             "(?m)^\\s*(?:(?:public|private|protected|internal|static|final|async|export|pub|override|virtual)\\s+)*"
                     + "(?:def|fn|func|function|fun)\\s+([A-Za-z_][A-Za-z0-9_]*)"
@@ -47,7 +53,7 @@ public final class TextChunker {
         int length = normalizedContent.length();
         int start = 0;
         String[] activeHeadings = new String[3];
-        String[] activeCodeContext = new String[2];
+        String[] activeCodeContext = new String[3];
 
         while (start < length) {
             String prefix = buildContextPrefix(activeHeadings, activeCodeContext, chunkSize);
@@ -113,6 +119,11 @@ public final class TextChunker {
         while (typeMatcher.find()) {
             activeCodeContext[0] = typeMatcher.group(1);
             activeCodeContext[1] = null;
+            activeCodeContext[2] = null;
+        }
+        Matcher endpointMatcher = CODE_ENDPOINT_DECL.matcher(textSlice);
+        while (endpointMatcher.find()) {
+            activeCodeContext[2] = endpointMatcher.group(1);
         }
         Matcher funcMatcher = CODE_FUNC_DECL.matcher(textSlice);
         while (funcMatcher.find()) {
@@ -141,15 +152,20 @@ public final class TextChunker {
             String prefix = "[Secao: " + String.join(" > ", headingParts) + "]\n";
             return prefix.length() <= chunkSize / 4 ? prefix : "";
         }
-        List<String> codeParts = new ArrayList<>(2);
-        for (String c : activeCodeContext) {
-            if (c != null && !c.isBlank()) {
-                codeParts.add(c);
-            }
+        List<String> codeParts = new ArrayList<>(3);
+        if (activeCodeContext[0] != null && !activeCodeContext[0].isBlank()) {
+            codeParts.add(activeCodeContext[0]);
+        }
+        if (activeCodeContext[1] != null && !activeCodeContext[1].isBlank()) {
+            codeParts.add(activeCodeContext[1]);
         }
         if (!codeParts.isEmpty()) {
-            String prefix = "[Codigo: " + String.join(" > ", codeParts) + "]\n";
-            return prefix.length() <= chunkSize / 4 ? prefix : "";
+            String endpointSuffix = (activeCodeContext.length > 2
+                    && activeCodeContext[2] != null && !activeCodeContext[2].isBlank())
+                    ? " | Rota: " + activeCodeContext[2]
+                    : "";
+            String prefix = "[Codigo: " + String.join(" > ", codeParts) + endpointSuffix + "]\n";
+            return prefix.length() <= chunkSize / 3 ? prefix : "";
         }
         return "";
     }

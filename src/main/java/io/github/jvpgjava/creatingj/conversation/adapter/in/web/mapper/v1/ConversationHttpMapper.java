@@ -25,6 +25,7 @@ import io.github.jvpgjava.creatingj.conversation.domain.ConversationId;
 import io.github.jvpgjava.creatingj.conversation.domain.Generation;
 import io.github.jvpgjava.creatingj.conversation.domain.GenerationStreamEvent;
 import io.github.jvpgjava.creatingj.identity.domain.UserId;
+import io.github.jvpgjava.creatingj.project.domain.ProjectId;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -45,7 +46,15 @@ public final class ConversationHttpMapper {
             String conversationIdRaw,
             SendMessageRequest request
     ) {
-        return new SendMessageCommand(actorId, ConversationId.fromString(conversationIdRaw), request.content());
+        ProjectId projectId = (request.projectId() == null || request.projectId().isBlank())
+                ? null
+                : ProjectId.parse(request.projectId());
+        return new SendMessageCommand(
+                actorId,
+                ConversationId.fromString(conversationIdRaw),
+                request.content(),
+                projectId
+        );
     }
 
     public StreamMessageCommand toStreamCommand(
@@ -53,7 +62,15 @@ public final class ConversationHttpMapper {
             String conversationIdRaw,
             SendMessageRequest request
     ) {
-        return new StreamMessageCommand(actorId, ConversationId.fromString(conversationIdRaw), request.content());
+        ProjectId projectId = (request.projectId() == null || request.projectId().isBlank())
+                ? null
+                : ProjectId.parse(request.projectId());
+        return new StreamMessageCommand(
+                actorId,
+                ConversationId.fromString(conversationIdRaw),
+                request.content(),
+                projectId
+        );
     }
 
     public CancelGenerationCommand toCancelCommand(

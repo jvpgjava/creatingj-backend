@@ -7,12 +7,15 @@ import io.github.jvpgjava.creatingj.project.application.port.in.CreateProjectUse
 import io.github.jvpgjava.creatingj.project.application.port.in.DeleteProjectUseCase;
 import io.github.jvpgjava.creatingj.project.application.port.in.GetProjectUseCase;
 import io.github.jvpgjava.creatingj.project.application.port.in.ListAuthorizedProjectsUseCase;
+import io.github.jvpgjava.creatingj.project.application.port.in.ManageProjectRulesUseCase;
 import io.github.jvpgjava.creatingj.project.application.port.out.ProjectKnowledgeCleanupPort;
+import io.github.jvpgjava.creatingj.project.application.port.out.ProjectRuleStorePort;
 import io.github.jvpgjava.creatingj.project.application.port.out.ProjectStorePort;
 import io.github.jvpgjava.creatingj.project.application.usecase.CreateProjectInteractor;
 import io.github.jvpgjava.creatingj.project.application.usecase.DeleteProjectInteractor;
 import io.github.jvpgjava.creatingj.project.application.usecase.GetProjectInteractor;
 import io.github.jvpgjava.creatingj.project.application.usecase.ListAuthorizedProjectsInteractor;
+import io.github.jvpgjava.creatingj.project.application.usecase.ManageProjectRulesInteractor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -46,6 +49,15 @@ public class ProjectBeansConfig {
             ClockPort clock
     ) {
         return new DeleteProjectInteractor(projectStore, knowledgeCleanup, auditPort, clock);
+    }
+
+    @Bean
+    public ManageProjectRulesUseCase manageProjectRulesUseCase(
+            ProjectStorePort projectStore,
+            ProjectRuleStorePort ruleStore,
+            ClockPort clock
+    ) {
+        return new ManageProjectRulesInteractor(projectStore, ruleStore, clock);
     }
 
     @Bean

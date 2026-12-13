@@ -48,9 +48,60 @@ tags:
     a ADMIN)
 - name: Admin Maintenance
   description: Politica de retencao e manutencao operacional (ROLE_ADMIN)
+- name: Project Rules
+  description: Constituicao de regras de negocio e padroes de codigo por projeto
 - name: Admin Users
   description: Gestao administrativa de contas CreatingJ (restrito a ADMIN)
 paths:
+  /api/v1/projects/{projectId}/rules/{ruleId}:
+    put:
+      tags:
+      - Project Rules
+      summary: Atualiza uma regra do projeto
+      operationId: update
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: ruleId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProjectRuleRequest"
+        required: true
+      responses:
+        "200":
+          description: Regra atualizada
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProjectRuleResponse"
+    delete:
+      tags:
+      - Project Rules
+      summary: Remove uma regra do projeto
+      operationId: delete
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: ruleId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: Regra removida
   /api/v1/admin/users/{userId}/quota:
     put:
       tags:
@@ -565,6 +616,49 @@ paths:
       security:
       - bearerAuth: []
       - cookieAuth: []
+  /api/v1/projects/{projectId}/rules:
+    get:
+      tags:
+      - Project Rules
+      summary: Lista regras de negocio e padroes de codigo do projeto
+      operationId: list
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Regras listadas
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProjectRulesListResponse"
+    post:
+      tags:
+      - Project Rules
+      summary: Cria uma regra de negocio ou padrao de codigo no projeto
+      operationId: create
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProjectRuleRequest"
+        required: true
+      responses:
+        "201":
+          description: Regra criada
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProjectRuleResponse"
   /api/v1/projects/{projectId}/knowledge/sources:
     get:
       tags:
@@ -2334,6 +2428,57 @@ paths:
       - cookieAuth: []
 components:
   schemas:
+    UpdateProjectRuleRequest:
+      type: object
+      description: Payload para atualizar regra de negocio ou padrao de codigo do
+        projeto
+      properties:
+        category:
+          type: string
+          maxLength: 40
+          minLength: 0
+        title:
+          type: string
+          maxLength: 140
+          minLength: 0
+        content:
+          type: string
+          maxLength: 1600
+          minLength: 0
+        priority:
+          type: integer
+          format: int32
+          maximum: 1000
+          minimum: 1
+        enabled:
+          type: boolean
+    ProjectRuleResponse:
+      type: object
+      description: Regra de negocio ou padrao de codigo do projeto
+      properties:
+        id:
+          type: string
+        projectId:
+          type: string
+        category:
+          type: string
+        categoryLabel:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+        priority:
+          type: integer
+          format: int32
+        enabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
     UpdateUserQuotaRequest:
       type: object
       description: Configuracao de cotas diarias e concorrencia de inferencia de um
@@ -2873,6 +3018,39 @@ components:
           format: date-time
           description: Data da ultima atualizacao em UTC
           example: 2026-11-22T15:00:00Z
+    CreateProjectRuleRequest:
+      type: object
+      description: Payload para criar regra de negocio ou padrao de codigo do projeto
+      properties:
+        category:
+          type: string
+          description: Categoria da regra
+          example: BUSINESS_INVARIANT
+          maxLength: 40
+          minLength: 0
+        title:
+          type: string
+          description: Titulo curto da regra
+          example: Saldo nunca negativo
+          maxLength: 140
+          minLength: 0
+        content:
+          type: string
+          description: Descricao detalhada da invariante ou padrao
+          example: Nenhuma operacao de debito pode deixar o saldo da carteira abaixo
+            de zero.
+          maxLength: 1600
+          minLength: 0
+        priority:
+          type: integer
+          format: int32
+          description: Prioridade (menor numero = maior prioridade)
+          example: 10
+          maximum: 1000
+          minimum: 1
+      required:
+      - content
+      - title
     IngestKnowledgeSourceRequest:
       type: object
       description: Payload para ingestao ou atualizacao de uma fonte de conhecimento
@@ -3503,6 +3681,12 @@ components:
           description: Texto da mensagem a ser enviada ao modelo
           example: Quais camadas fazem parte do monÃ³lito modular hexagonal do CreatingJ?
           maxLength: 16000
+          minLength: 0
+        projectId:
+          type: string
+          description: ID opcional de projeto para ativar RAG automatico e regras
+            de negocio do projeto
+          maxLength: 64
           minLength: 0
       required:
       - content
@@ -4220,6 +4404,13 @@ components:
           format: int64
           description: Quantidade total de projetos encontrados
           example: 3
+    ProjectRulesListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectRuleResponse"
     KnowledgeSourcesResponse:
       type: object
       description: Lista de fontes de conhecimento indexadas do projeto

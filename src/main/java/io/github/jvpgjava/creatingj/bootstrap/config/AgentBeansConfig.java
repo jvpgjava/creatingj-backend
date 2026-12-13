@@ -22,6 +22,7 @@ import io.github.jvpgjava.creatingj.inference.application.port.in.EnforceQuotaAn
 import io.github.jvpgjava.creatingj.inference.application.port.out.ModelGatewayPort;
 import io.github.jvpgjava.creatingj.knowledge.application.port.in.SearchProjectKnowledgeUseCase;
 import io.github.jvpgjava.creatingj.memory.application.port.in.LoadUserMemoryContextUseCase;
+import io.github.jvpgjava.creatingj.project.application.port.in.LoadProjectRulesContextUseCase;
 import io.github.jvpgjava.creatingj.project.application.port.out.ProjectStorePort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -47,7 +48,8 @@ public class AgentBeansConfig {
             AuditPort auditPort,
             ClockPort clock,
             AiProviderProperties providerProperties,
-            LoadUserMemoryContextUseCase userMemories
+            LoadUserMemoryContextUseCase userMemories,
+            LoadProjectRulesContextUseCase projectRules
     ) {
         return new CreateAgentRunInteractor(
                 projectStore,
@@ -60,7 +62,8 @@ public class AgentBeansConfig {
                 auditPort,
                 clock,
                 providerProperties.chatModel(),
-                userMemories
+                userMemories,
+                projectRules
         );
     }
 
