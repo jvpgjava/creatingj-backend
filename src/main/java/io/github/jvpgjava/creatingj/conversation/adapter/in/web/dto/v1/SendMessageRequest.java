@@ -10,10 +10,17 @@ public record SendMessageRequest(
                 example = "Quais camadas fazem parte do monólito modular hexagonal do CreatingJ?")
         @NotBlank @Size(max = 16000) String content,
         @Schema(description = "ID opcional de projeto para ativar RAG automatico e regras de negocio do projeto")
-        @Size(max = 64) String projectId
+        @Size(max = 64) String projectId,
+        @Schema(description = "Modo opcional da IA: DEFAULT, EDU (ensino/onboarding) ou ARCHITECT (design patterns)",
+                example = "DEFAULT")
+        @Size(max = 32) String assistantMode
 ) {
 
     public SendMessageRequest(String content) {
-        this(content, null);
+        this(content, null, null);
+    }
+
+    public SendMessageRequest(String content, String projectId) {
+        this(content, projectId, null);
     }
 }

@@ -3688,6 +3688,13 @@ components:
             de negocio do projeto
           maxLength: 64
           minLength: 0
+        assistantMode:
+          type: string
+          description: "Modo opcional da IA: DEFAULT, EDU (ensino/onboarding) ou ARCHITECT\
+            \ (design patterns)"
+          example: DEFAULT
+          maxLength: 32
+          minLength: 0
       required:
       - content
     GenerationSummaryResponse:

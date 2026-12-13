@@ -1,5 +1,6 @@
 package io.github.jvpgjava.creatingj.conversation.adapter.in.web.mapper.v1;
 
+import io.github.jvpgjava.creatingj.common.domain.AssistantMode;
 import io.github.jvpgjava.creatingj.common.domain.DomainException;
 import io.github.jvpgjava.creatingj.common.domain.ErrorCode;
 import io.github.jvpgjava.creatingj.conversation.adapter.in.web.dto.v1.ConversationHistoryResponse;
@@ -53,7 +54,8 @@ public final class ConversationHttpMapper {
                 actorId,
                 ConversationId.fromString(conversationIdRaw),
                 request.content(),
-                projectId
+                projectId,
+                AssistantMode.parseOrDefault(request.assistantMode())
         );
     }
 
@@ -69,7 +71,8 @@ public final class ConversationHttpMapper {
                 actorId,
                 ConversationId.fromString(conversationIdRaw),
                 request.content(),
-                projectId
+                projectId,
+                AssistantMode.parseOrDefault(request.assistantMode())
         );
     }
 

@@ -26,10 +26,12 @@ public final class MemoryLearningDetector {
         boolean isBusinessRule = containsAny(norm,
                 "regra de negocio:", "regra do projeto:", "invariante:",
                 "aqui nunca podemos", "nunca permita ", "obrigatorio no projeto",
-                "padrao do projeto:", "toda api deve", "sempre valide ");
+                "padrao do projeto:", "toda api deve", "sempre valide ",
+                "decisao arquitetural:", "adr:", "arquitetura definida:");
         boolean isPreference = containsAny(norm,
                 "sempre use ", "nunca use ", "aqui nos usamos ", "prefiro que voce ",
-                "lembre que ", "nao use mais ", "a partir de agora ");
+                "lembre que ", "nao use mais ", "a partir de agora ",
+                "estou aprendendo ", "meu nivel e ", "sou estagiario", "onboarding em ");
         if (!isBusinessRule && !isPreference) {
             return Optional.empty();
         }

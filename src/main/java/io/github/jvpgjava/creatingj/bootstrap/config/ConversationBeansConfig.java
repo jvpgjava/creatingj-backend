@@ -3,6 +3,7 @@ package io.github.jvpgjava.creatingj.bootstrap.config;
 import io.github.jvpgjava.creatingj.audit.application.port.out.AuditPort;
 import io.github.jvpgjava.creatingj.bootstrap.config.provider.AiProviderProperties;
 import io.github.jvpgjava.creatingj.common.application.port.out.ClockPort;
+import io.github.jvpgjava.creatingj.conversation.adapter.out.docs.HttpOfficialDocsGroundingAdapter;
 import io.github.jvpgjava.creatingj.conversation.application.port.in.CancelGenerationUseCase;
 import io.github.jvpgjava.creatingj.conversation.application.port.in.CreateConversationUseCase;
 import io.github.jvpgjava.creatingj.conversation.application.port.in.GetConversationHistoryUseCase;
@@ -13,6 +14,7 @@ import io.github.jvpgjava.creatingj.conversation.application.port.out.ActiveGene
 import io.github.jvpgjava.creatingj.conversation.application.port.out.ConversationStorePort;
 import io.github.jvpgjava.creatingj.conversation.application.port.out.GenerationStorePort;
 import io.github.jvpgjava.creatingj.conversation.application.port.out.MessageStorePort;
+import io.github.jvpgjava.creatingj.conversation.application.port.out.OfficialDocsGroundingPort;
 import io.github.jvpgjava.creatingj.conversation.application.usecase.CancelGenerationInteractor;
 import io.github.jvpgjava.creatingj.conversation.application.usecase.CreateConversationInteractor;
 import io.github.jvpgjava.creatingj.conversation.application.usecase.GetConversationHistoryInteractor;
@@ -57,6 +59,13 @@ public class ConversationBeansConfig {
     }
 
     @Bean
+    public OfficialDocsGroundingPort officialDocsGroundingPort(
+            @Value("${creatingj.ai.official-docs-grounding-enabled:true}") boolean liveFetchEnabled
+    ) {
+        return new HttpOfficialDocsGroundingAdapter(liveFetchEnabled);
+    }
+
+    @Bean
     public SendMessageUseCase sendMessageUseCase(
             ConversationStorePort conversationStore,
             MessageStorePort messageStore,
@@ -68,11 +77,13 @@ public class ConversationBeansConfig {
             LoadUserMemoryContextUseCase userMemories,
             SearchProjectKnowledgeUseCase searchKnowledge,
             LoadProjectRulesContextUseCase projectRules,
+            OfficialDocsGroundingPort officialDocsGrounding,
             @Value("${creatingj.provider.ai.default-max-tokens:4096}") int defaultMaxTokens
     ) {
         return new SendMessageInteractor(
                 conversationStore, messageStore, generationStore, modelGateway, quotaUsage,
-                auditPort, clockPort, defaultMaxTokens, userMemories, searchKnowledge, projectRules);
+                auditPort, clockPort, defaultMaxTokens, userMemories, searchKnowledge, projectRules,
+                officialDocsGrounding);
     }
 
     @Bean
@@ -88,11 +99,13 @@ public class ConversationBeansConfig {
             LoadUserMemoryContextUseCase userMemories,
             SearchProjectKnowledgeUseCase searchKnowledge,
             LoadProjectRulesContextUseCase projectRules,
+            OfficialDocsGroundingPort officialDocsGrounding,
             @Value("${creatingj.provider.ai.default-max-tokens:4096}") int defaultMaxTokens
     ) {
         return new StreamMessageGenerationInteractor(
                 conversationStore, messageStore, generationStore, activeRegistry, modelGateway, quotaUsage,
-                auditPort, clockPort, defaultMaxTokens, userMemories, searchKnowledge, projectRules);
+                auditPort, clockPort, defaultMaxTokens, userMemories, searchKnowledge, projectRules,
+                officialDocsGrounding);
     }
 
     @Bean

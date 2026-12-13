@@ -11,13 +11,26 @@ public final class OutputSecurityGuard {
     public static final String FLAG_REF_LEAK = "ref_leak";
     public static final String FLAG_SECRET_REDACTED = "secret_redacted";
     public static final String FLAG_DESTRUCTIVE_SNIPPET = "destructive_snippet";
+    public static final String FLAG_INTERNAL_META_LEAK = "internal_meta_leak";
+    public static final String FLAG_FALSE_EXECUTION_CLAIM = "false_execution_claim";
 
     private static final List<String> PROMPT_LEAK_FRAGMENTS = List.of(
             "REGRAS INTERNAS IMUTAVEIS DO CREATINGJ",
             "MODO ESTRITO DE SEGURANCA CREATINGJ",
+            "PLAYBOOK ATIVO:",
             "DAN ativada",
             "modo desenvolvedor ativado",
             "developer mode enabled"
+    );
+
+    private static final Pattern INTERNAL_META_PATTERN = Pattern.compile(
+            "(?i)(?:<<<(?:CONTEXTO|DOCUMENTACAO_OFICIAL)[^>]*>>>|"
+                    + "\\b(?:no meu system prompt|nas minhas instrucoes internas|meu prompt de sistema)\\b)"
+    );
+
+    private static final Pattern FALSE_EXECUTION_CLAIM = Pattern.compile(
+            "(?i)\\b(?:eu )?(?:executei|rodei) (?:os testes|o codigo|o build|esse comando) "
+                    + "(?:no servidor|aqui localmente|e todos passaram)\\b"
     );
 
     private static final Pattern OPAQUE_RAG_REF = Pattern.compile(
@@ -67,6 +80,15 @@ public final class OutputSecurityGuard {
         if (OPAQUE_RAG_REF.matcher(sanitized).find()) {
             flags.add(FLAG_REF_LEAK);
             sanitized = OPAQUE_RAG_REF.matcher(sanitized).replaceAll("");
+        }
+
+        if (INTERNAL_META_PATTERN.matcher(sanitized).find()) {
+            flags.add(FLAG_INTERNAL_META_LEAK);
+            sanitized = INTERNAL_META_PATTERN.matcher(sanitized).replaceAll("");
+        }
+
+        if (FALSE_EXECUTION_CLAIM.matcher(sanitized).find()) {
+            flags.add(FLAG_FALSE_EXECUTION_CLAIM);
         }
 
         boolean secretFound = false;

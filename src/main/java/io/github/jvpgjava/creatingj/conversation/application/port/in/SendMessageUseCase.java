@@ -1,5 +1,6 @@
 package io.github.jvpgjava.creatingj.conversation.application.port.in;
 
+import io.github.jvpgjava.creatingj.common.domain.AssistantMode;
 import io.github.jvpgjava.creatingj.conversation.domain.ChatMessage;
 import io.github.jvpgjava.creatingj.conversation.domain.ConversationId;
 import io.github.jvpgjava.creatingj.conversation.domain.Generation;
@@ -16,11 +17,25 @@ public interface SendMessageUseCase {
             UserId actorUserId,
             ConversationId conversationId,
             String content,
-            ProjectId projectId
+            ProjectId projectId,
+            AssistantMode assistantMode
     ) {
 
+        public SendMessageCommand {
+            assistantMode = assistantMode == null ? AssistantMode.DEFAULT : assistantMode;
+        }
+
         public SendMessageCommand(UserId actorUserId, ConversationId conversationId, String content) {
-            this(actorUserId, conversationId, content, null);
+            this(actorUserId, conversationId, content, null, AssistantMode.DEFAULT);
+        }
+
+        public SendMessageCommand(
+                UserId actorUserId,
+                ConversationId conversationId,
+                String content,
+                ProjectId projectId
+        ) {
+            this(actorUserId, conversationId, content, projectId, AssistantMode.DEFAULT);
         }
     }
 

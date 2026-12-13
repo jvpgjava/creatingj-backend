@@ -14,6 +14,7 @@ import io.github.jvpgjava.creatingj.conversation.application.port.in.SendMessage
 import io.github.jvpgjava.creatingj.conversation.application.port.out.ConversationStorePort;
 import io.github.jvpgjava.creatingj.conversation.application.port.out.GenerationStorePort;
 import io.github.jvpgjava.creatingj.conversation.application.port.out.MessageStorePort;
+import io.github.jvpgjava.creatingj.conversation.application.port.out.OfficialDocsGroundingPort;
 import io.github.jvpgjava.creatingj.conversation.domain.ChatMessage;
 import io.github.jvpgjava.creatingj.conversation.domain.Conversation;
 import io.github.jvpgjava.creatingj.conversation.domain.Generation;
@@ -51,6 +52,7 @@ public final class SendMessageInteractor implements SendMessageUseCase {
     private final LoadUserMemoryContextUseCase userMemories;
     private final SearchProjectKnowledgeUseCase searchKnowledge;
     private final LoadProjectRulesContextUseCase projectRules;
+    private final OfficialDocsGroundingPort officialDocsGrounding;
 
     public SendMessageInteractor(
             ConversationStorePort conversationStore,
@@ -116,6 +118,36 @@ public final class SendMessageInteractor implements SendMessageUseCase {
             SearchProjectKnowledgeUseCase searchKnowledge,
             LoadProjectRulesContextUseCase projectRules
     ) {
+        this(
+                conversationStore,
+                messageStore,
+                generationStore,
+                modelGateway,
+                quotaUsage,
+                auditPort,
+                clock,
+                defaultMaxTokens,
+                userMemories,
+                searchKnowledge,
+                projectRules,
+                OfficialDocsGroundingPort.NOOP
+        );
+    }
+
+    public SendMessageInteractor(
+            ConversationStorePort conversationStore,
+            MessageStorePort messageStore,
+            GenerationStorePort generationStore,
+            ModelGatewayPort modelGateway,
+            EnforceQuotaAndRecordUsageUseCase quotaUsage,
+            AuditPort auditPort,
+            ClockPort clock,
+            int defaultMaxTokens,
+            LoadUserMemoryContextUseCase userMemories,
+            SearchProjectKnowledgeUseCase searchKnowledge,
+            LoadProjectRulesContextUseCase projectRules,
+            OfficialDocsGroundingPort officialDocsGrounding
+    ) {
         this.conversationStore = conversationStore;
         this.messageStore = messageStore;
         this.generationStore = generationStore;
@@ -127,6 +159,9 @@ public final class SendMessageInteractor implements SendMessageUseCase {
         this.userMemories = userMemories == null ? LoadUserMemoryContextUseCase.NOOP : userMemories;
         this.searchKnowledge = searchKnowledge;
         this.projectRules = projectRules == null ? LoadProjectRulesContextUseCase.NOOP : projectRules;
+        this.officialDocsGrounding = officialDocsGrounding == null
+                ? OfficialDocsGroundingPort.NOOP
+                : officialDocsGrounding;
     }
 
     @Override
@@ -207,11 +242,17 @@ public final class SendMessageInteractor implements SendMessageUseCase {
                     searchKnowledge,
                     projectRules
             );
+            String officialDocs = officialDocsGrounding.fetchOfficialDocsContext(
+                    command.content(),
+                    !projectCtx.ragContext().isBlank()
+            );
             PromptWindowAssembler.AssembledPrompt assembled = PromptWindowAssembler.assembleDetailed(
                     history,
                     memoryContext,
                     projectCtx.rulesContext(),
-                    projectCtx.ragContext()
+                    projectCtx.ragContext(),
+                    officialDocs,
+                    command.assistantMode()
             );
             List<PromptMessage> promptMessages = assembled.messages();
             promptChars = promptMessages.stream().mapToInt(m -> m.content().length()).sum();

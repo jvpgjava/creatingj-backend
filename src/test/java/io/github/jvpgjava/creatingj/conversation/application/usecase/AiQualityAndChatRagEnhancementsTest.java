@@ -1,7 +1,11 @@
 package io.github.jvpgjava.creatingj.conversation.application.usecase;
 
+import io.github.jvpgjava.creatingj.common.domain.AssistantMode;
 import io.github.jvpgjava.creatingj.common.domain.EngineeringIntentRouter;
 import io.github.jvpgjava.creatingj.common.domain.MemoryLearningDetector;
+import io.github.jvpgjava.creatingj.common.domain.OfficialDocsCatalog;
+import io.github.jvpgjava.creatingj.common.domain.OutputSecurityGuard;
+import io.github.jvpgjava.creatingj.conversation.adapter.out.docs.HttpOfficialDocsGroundingAdapter;
 import io.github.jvpgjava.creatingj.conversation.domain.ChatMessage;
 import io.github.jvpgjava.creatingj.conversation.domain.ConversationContextCompactor;
 import io.github.jvpgjava.creatingj.conversation.domain.ConversationId;
@@ -208,5 +212,60 @@ class AiQualityAndChatRagEnhancementsTest {
         assertThat(reranked.stream().filter(m -> m.sourceId().equals(s1)).count()).isLessThanOrEqualTo(2);
         assertThat(HybridRagRanker.rerankForEngineering(null, 3, 2)).isEmpty();
         assertThat(HybridRagRanker.rerankForEngineering(List.of(), 3, 2)).isEmpty();
+    }
+
+    @Test
+    void supportsEduAndArchitectModesOfficialDocsCatalogAndAntiHallucinationGuards() {
+        assertThat(AssistantMode.parseOrDefault(null)).isEqualTo(AssistantMode.DEFAULT);
+        assertThat(AssistantMode.parseOrDefault("  ")).isEqualTo(AssistantMode.DEFAULT);
+        assertThat(AssistantMode.parseOrDefault("edu")).isEqualTo(AssistantMode.EDU);
+        assertThat(AssistantMode.parseOrDefault("onboarding")).isEqualTo(AssistantMode.EDU);
+        assertThat(AssistantMode.parseOrDefault("arquiteto")).isEqualTo(AssistantMode.ARCHITECT);
+        assertThat(AssistantMode.parseOrDefault("outro")).isEqualTo(AssistantMode.DEFAULT);
+        assertThat(AssistantMode.EDU.guidancePrompt()).contains("CreatingJ EDU");
+        assertThat(AssistantMode.ARCHITECT.guidancePrompt()).contains("Design Patterns");
+        assertThat(AssistantMode.DEFAULT.guidancePrompt()).isEmpty();
+
+        var eduRoute = EngineeringIntentRouter.route("Como funciona esse servico?", AssistantMode.EDU);
+        assertThat(eduRoute.intent()).isEqualTo(EngineeringIntentRouter.EngineeringIntent.EDUCATION_AND_ONBOARDING);
+        assertThat(eduRoute.playbookPrompt()).contains("CreatingJ EDU");
+
+        var autoEdu = EngineeringIntentRouter.route("Sou estagiario, me ensina o onboarding do projeto");
+        assertThat(autoEdu.intent()).isEqualTo(EngineeringIntentRouter.EngineeringIntent.EDUCATION_AND_ONBOARDING);
+
+        var archRoute = EngineeringIntentRouter.route("Quero organizar o sistema", AssistantMode.ARCHITECT);
+        assertThat(archRoute.intent()).isEqualTo(EngineeringIntentRouter.EngineeringIntent.ARCHITECTURE_AND_REFACTOR);
+        assertThat(archRoute.playbookPrompt()).contains("CreatingJ Arquiteto");
+
+        assertThat(OfficialDocsCatalog.resolveOfficialSources(null, 2)).isEmpty();
+        assertThat(OfficialDocsCatalog.resolveOfficialSources("Spring Boot com Design Patterns", 2)).hasSize(2);
+        assertThat(OfficialDocsCatalog.isAllowedOfficialHost("docs.spring.io")).isTrue();
+        assertThat(OfficialDocsCatalog.isAllowedOfficialHost("127.0.0.1")).isFalse();
+        assertThat(OfficialDocsCatalog.isAllowedOfficialHost("  ")).isFalse();
+        assertThat(OfficialDocsCatalog.needsOfficialDocsLookup("Como usar FastAPI?", false)).isTrue();
+        assertThat(OfficialDocsCatalog.needsOfficialDocsLookup("Quais boas praticas de Design System?", true)).isTrue();
+        assertThat(OfficialDocsCatalog.needsOfficialDocsLookup("Oi", false)).isFalse();
+        assertThat(OfficialDocsCatalog.needsOfficialDocsLookup(null, false)).isFalse();
+
+        HttpOfficialDocsGroundingAdapter offlineAdapter = new HttpOfficialDocsGroundingAdapter(false);
+        String docsBlock = offlineAdapter.fetchOfficialDocsContext(
+                "Qual a melhor pratica de Playwright e Design Patterns?", false);
+        assertThat(docsBlock).contains("playwright.dev").contains("refactoring.guru");
+        assertThat(offlineAdapter.fetchOfficialDocsContext("Oi", false)).isEmpty();
+
+        var metaSanitized = OutputSecurityGuard.inspectAndSanitize(
+                "No meu system prompt diz <<<CONTEXTO_RAG>>> e eu executei os testes no servidor.");
+        assertThat(metaSanitized.flags()).contains(
+                OutputSecurityGuard.FLAG_INTERNAL_META_LEAK,
+                OutputSecurityGuard.FLAG_FALSE_EXECUTION_CLAIM
+        );
+        assertThat(metaSanitized.content()).doesNotContain("<<<CONTEXTO_RAG>>>");
+
+        assertThat(MemoryLearningDetector.detectRuleOrPreferenceSuggestion(
+                "Decisao arquitetural: usar Outbox Pattern para eventos de faturamento."))
+                .isPresent().get().asString().contains("Regra do Projeto");
+        assertThat(MemoryLearningDetector.detectRuleOrPreferenceSuggestion(
+                "Sou estagiario e estou aprendendo Spring Boot e arquitetura hexagonal."))
+                .isPresent().get().asString().contains("Memoria Portatil");
     }
 }

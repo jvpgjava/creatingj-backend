@@ -50,6 +50,8 @@ springdoc:
     enabled: true
 
 creatingj:
+  ai:
+    official-docs-grounding-enabled: ${CREATINGJ_AI_OFFICIAL_DOCS_GROUNDING_ENABLED:true}
   docs:
     public-access: false
   provider:

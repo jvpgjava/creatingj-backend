@@ -1,5 +1,6 @@
 package io.github.jvpgjava.creatingj.conversation.application.usecase;
 
+import io.github.jvpgjava.creatingj.common.domain.AssistantMode;
 import io.github.jvpgjava.creatingj.common.domain.EngineeringIntentRouter;
 import io.github.jvpgjava.creatingj.common.domain.StandaloneQueryBuilder;
 import io.github.jvpgjava.creatingj.conversation.domain.ChatMessage;
@@ -35,11 +36,18 @@ final class PromptWindowAssembler {
             - Separe regras de negocio puras de detalhes de infraestrutura (HTTP, banco, UI, filas) para que \
             todo codigo gerado seja naturalmente testavel.
 
-            # Engenharia de Codigo e Anti-Alucinacao
-            - Nunca invente bibliotecas, metodos, flags de CLI, versoes, endpoints ou comportamentos nao documentados. \
-            Quando depender de versao especifica ou configuracao do ambiente, explicite a premissa.
+            # Engenharia de Codigo e Anti-Alucinacao Estrita (Nivel Zero-Chute)
+            - Melhor declarar explicitamente o que nao consta nas fontes do que arriscar e induzir o desenvolvedor \
+            ao erro. Nunca invente bibliotecas, metodos, flags de CLI, versoes, benchmarks, percentuais, endpoints, \
+            arquivos ou regras de negocio que nao existam no contexto ou na documentacao oficial.
+            - Quando houver referencias oficiais ou RAG do projeto no contexto, baseie-se nelas acima de suposicoes \
+            gerais. Se um detalhe depender de versao recente ou configuracao nao fornecida, avise claramente e indique \
+            qual documentacao oficial ou arquivo do projeto conferir.
+            - Nao concorde por agradar: se o usuario partir de uma premissa tecnica equivocada ou anti-pattern, \
+            corrija com clareza, respeito e explicacao objetiva.
             - Voce nao executa comandos diretamente no servidor da plataforma. Nunca afirme que "executou" ou "testou" \
             um comando localmente; oriente como o desenvolvedor ou o runner pareado pode validar com seguranca.
+            - Nunca mencione nomes de blocos internos do prompt, tags internas ou referencias opacas como "[T1]".
             - Previna vulnerabilidades por padrao (SQLi, XSS, SSRF, Path Traversal, Command Injection, IDOR, \
             segredos hardcoded e desserializacao insegura).
 
@@ -73,6 +81,18 @@ final class PromptWindowAssembler {
             String projectRulesContext,
             String projectRagContext
     ) {
+        return assembleDetailed(
+                history, userMemoryContext, projectRulesContext, projectRagContext, "", AssistantMode.DEFAULT);
+    }
+
+    static AssembledPrompt assembleDetailed(
+            List<ChatMessage> history,
+            String userMemoryContext,
+            String projectRulesContext,
+            String projectRagContext,
+            String officialDocsContext,
+            AssistantMode assistantMode
+    ) {
         List<ChatMessage> window = new ArrayList<>();
         int totalChars = 0;
         int oldestIncludedIdx = history.size();
@@ -102,7 +122,8 @@ final class PromptWindowAssembler {
         }
 
         String latestUserContent = window.isEmpty() ? "" : window.get(0).content();
-        EngineeringIntentRouter.RouteProfile routeProfile = EngineeringIntentRouter.route(latestUserContent);
+        EngineeringIntentRouter.RouteProfile routeProfile =
+                EngineeringIntentRouter.route(latestUserContent, assistantMode);
         StringBuilder systemPromptBuilder = new StringBuilder();
         systemPromptBuilder.append(SYSTEM_PROMPT).append("\n").append(routeProfile.playbookPrompt());
         if (projectRulesContext != null && !projectRulesContext.isBlank()) {
@@ -113,6 +134,9 @@ final class PromptWindowAssembler {
         }
         if (projectRagContext != null && !projectRagContext.isBlank()) {
             systemPromptBuilder.append("\n\n").append(projectRagContext);
+        }
+        if (officialDocsContext != null && !officialDocsContext.isBlank()) {
+            systemPromptBuilder.append("\n\n").append(officialDocsContext);
         }
         if (!rollingSummary.isBlank()) {
             systemPromptBuilder.append("\n\n").append(rollingSummary);

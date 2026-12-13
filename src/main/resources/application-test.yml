@@ -5,6 +5,8 @@ spring:
       - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
 
 creatingj:
+  ai:
+    official-docs-grounding-enabled: false
   persistence:
     jdbc:
       enabled: false

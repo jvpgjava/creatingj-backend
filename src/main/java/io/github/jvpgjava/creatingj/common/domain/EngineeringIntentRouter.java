@@ -46,11 +46,24 @@ public final class EngineeringIntentRouter {
             """;
 
     private static final String PLAYBOOK_ARCHITECTURE = """
-            # Playbook Ativo: Arquitetura Limpa e Refatoracao (ARCHITECTURE_AND_REFACTOR)
+            # Playbook Ativo: Arquitetura, Design Patterns e Design Systems (ARCHITECTURE_AND_REFACTOR)
             - Mantenha separacao clara de responsabilidades: regras de negocio/dominio desacopladas de frameworks, \
             transporte HTTP, UI e persistencia.
+            - Sugira Design Patterns (GoF, DDD, Hexagonal, Clean, CQRS, Outbox, Strategy, Adapter, Factory) e \
+            principios de Design System (tokens, composicao, WCAG) adequados ao problema, explicando o PORQUE \
+            e os trade-offs claros (sem over-engineering).
             - Priorize imutabilidade, tipagem forte, nomes expressivos, funcoes curtas e coesas (early return, \
             sem aninhamento profundo), zero codigo duplicado e baixo acoplamento em qualquer linguagem ou paradigma.
+            """;
+
+    private static final String PLAYBOOK_EDUCATION = """
+            # Playbook Ativo: Modo EDU - Ensino, Onboarding de Produto e Stack (EDUCATION_AND_ONBOARDING)
+            - Explique de forma didatica e progressiva (essencial primeiro, aprofundamento sob demanda), voltada \
+            a estagiarios, novos membros de empresas ou devs conhecendo o produto/stack.
+            - Conecte teoria com o projeto real quando houver contexto: explique o objetivo de negocio, o fluxo \
+            ponta-a-ponta, o papel de cada camada e um exemplo curto e concreto.
+            - Sempre explique o "porque" das decisoes e finalize com 1 pergunta curta de checagem ou proximo passo \
+            pratico para consolidar o aprendizado.
             """;
 
     private static final String PLAYBOOK_GENERAL = """
@@ -64,13 +77,27 @@ public final class EngineeringIntentRouter {
     }
 
     public static RouteProfile route(String userMessage) {
+        return route(userMessage, AssistantMode.DEFAULT);
+    }
+
+    public static RouteProfile route(String userMessage, AssistantMode mode) {
+        AssistantMode effectiveMode = mode == null ? AssistantMode.DEFAULT : mode;
         String norm = PromptSecurityGuard.normalize(userMessage);
-        EngineeringIntent intent = classifyIntent(norm);
+        EngineeringIntent intent = switch (effectiveMode) {
+            case EDU -> EngineeringIntent.EDUCATION_AND_ONBOARDING;
+            case ARCHITECT -> EngineeringIntent.ARCHITECTURE_AND_REFACTOR;
+            case DEFAULT -> classifyIntent(norm);
+        };
         List<String> detectedStacks = detectStacks(norm);
+        String playbook = buildPlaybookSection(intent, detectedStacks);
+        String modeGuidance = effectiveMode.guidancePrompt();
+        if (!modeGuidance.isBlank()) {
+            playbook = playbook + "\n\n" + modeGuidance.trim();
+        }
         return new RouteProfile(
                 intent,
                 detectedStacks,
-                buildPlaybookSection(intent, detectedStacks),
+                playbook,
                 recommendedTemperatureFor(intent)
         );
     }
@@ -84,7 +111,7 @@ public final class EngineeringIntentRouter {
             case SECURITY_AND_AUTH, DATABASE_AND_DATA -> 0.10;
             case BUSINESS_RULE_AND_DOMAIN, TESTING_AND_QA -> 0.15;
             case ARCHITECTURE_AND_REFACTOR -> 0.20;
-            case GENERAL_ENGINEERING -> 0.25;
+            case EDUCATION_AND_ONBOARDING, GENERAL_ENGINEERING -> 0.25;
         };
     }
 
@@ -125,8 +152,15 @@ public final class EngineeringIntentRouter {
         }
         if (containsAny(normalizedText,
                 "arquitetura", "hexagonal", "clean architecture", "ddd", "solid", "refator",
-                "refactor", "monolito", "microservico", "desacopl", "design pattern", "clean code")) {
+                "refactor", "monolito", "microservico", "desacopl", "design pattern", "padrao de projeto",
+                "padroes de projeto", "design system", "clean code", "cqrs", "event driven")) {
             return EngineeringIntent.ARCHITECTURE_AND_REFACTOR;
+        }
+        if (containsAny(normalizedText,
+                "me ensina", "ensine", "explique como funciona", "como funciona o produto",
+                "onboarding", "estagiario", "sou iniciante", "estou aprendendo", "modo edu",
+                "didatico", "entender o projeto", "entender essa stack")) {
+            return EngineeringIntent.EDUCATION_AND_ONBOARDING;
         }
         return EngineeringIntent.GENERAL_ENGINEERING;
     }
@@ -187,6 +221,7 @@ public final class EngineeringIntentRouter {
             case DATABASE_AND_DATA -> PLAYBOOK_DATABASE;
             case BUSINESS_RULE_AND_DOMAIN -> PLAYBOOK_BUSINESS_RULE;
             case ARCHITECTURE_AND_REFACTOR -> PLAYBOOK_ARCHITECTURE;
+            case EDUCATION_AND_ONBOARDING -> PLAYBOOK_EDUCATION;
             case GENERAL_ENGINEERING -> PLAYBOOK_GENERAL;
         };
         if (stacks.isEmpty()) {
@@ -213,6 +248,7 @@ public final class EngineeringIntentRouter {
         DATABASE_AND_DATA,
         BUSINESS_RULE_AND_DOMAIN,
         ARCHITECTURE_AND_REFACTOR,
+        EDUCATION_AND_ONBOARDING,
         GENERAL_ENGINEERING
     }
 
