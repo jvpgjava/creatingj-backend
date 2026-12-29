@@ -8,6 +8,7 @@ import io.github.jvpgjava.creatingj.conversation.adapter.in.web.dto.v1.Conversat
 import io.github.jvpgjava.creatingj.conversation.adapter.in.web.dto.v1.ConversationsPageResponse;
 import io.github.jvpgjava.creatingj.conversation.adapter.in.web.dto.v1.CreateConversationRequest;
 import io.github.jvpgjava.creatingj.conversation.adapter.in.web.dto.v1.GenerationSummaryResponse;
+import io.github.jvpgjava.creatingj.conversation.adapter.in.web.dto.v1.ImageAttachmentRequest;
 import io.github.jvpgjava.creatingj.conversation.adapter.in.web.dto.v1.MessageExchangeResponse;
 import io.github.jvpgjava.creatingj.conversation.adapter.in.web.dto.v1.MessageResponse;
 import io.github.jvpgjava.creatingj.conversation.adapter.in.web.dto.v1.SendMessageRequest;
@@ -25,10 +26,12 @@ import io.github.jvpgjava.creatingj.conversation.domain.Conversation;
 import io.github.jvpgjava.creatingj.conversation.domain.ConversationId;
 import io.github.jvpgjava.creatingj.conversation.domain.Generation;
 import io.github.jvpgjava.creatingj.conversation.domain.GenerationStreamEvent;
+import io.github.jvpgjava.creatingj.conversation.domain.ImageAttachment;
 import io.github.jvpgjava.creatingj.identity.domain.UserId;
 import io.github.jvpgjava.creatingj.project.domain.ProjectId;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.UUID;
 
 @Component
@@ -55,7 +58,8 @@ public final class ConversationHttpMapper {
                 ConversationId.fromString(conversationIdRaw),
                 request.content(),
                 projectId,
-                AssistantMode.parseOrDefault(request.assistantMode())
+                AssistantMode.parseOrDefault(request.assistantMode()),
+                toAttachments(request)
         );
     }
 
@@ -72,7 +76,8 @@ public final class ConversationHttpMapper {
                 ConversationId.fromString(conversationIdRaw),
                 request.content(),
                 projectId,
-                AssistantMode.parseOrDefault(request.assistantMode())
+                AssistantMode.parseOrDefault(request.assistantMode()),
+                toAttachments(request)
         );
     }
 
@@ -158,8 +163,35 @@ public final class ConversationHttpMapper {
                 event.promptTokens(),
                 event.completionTokens(),
                 event.totalTokens(),
-                event.errorCode()
+                event.errorCode(),
+                event.errorMessage()
         );
+    }
+
+    /**
+     * Validacao sincrona na borda HTTP, antes de qualquer streaming comecar:
+     * anexo invalido vira 400 com a razao, nos dois endpoints de mensagem.
+     * A contagem e conferida antes de decodificar qualquer imagem.
+     */
+    private static List<ImageAttachment> toAttachments(SendMessageRequest request) {
+        List<ImageAttachmentRequest> raw = request.attachments();
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        if (raw.size() > ImageAttachment.MAX_ATTACHMENTS_PER_MESSAGE) {
+            throw new DomainException(ErrorCode.VALIDATION_ERROR,
+                    "Limite de " + ImageAttachment.MAX_ATTACHMENTS_PER_MESSAGE
+                            + " imagens por mensagem; remova um anexo.");
+        }
+        return raw.stream()
+                .map(attachment -> {
+                    if (attachment == null) {
+                        throw new DomainException(ErrorCode.VALIDATION_ERROR,
+                                "Anexo de imagem vazio na mensagem. Anexe a imagem novamente.");
+                    }
+                    return ImageAttachment.of(attachment.name(), attachment.mime(), attachment.dataBase64());
+                })
+                .toList();
     }
 
     private static UUID parseUuid(String raw) {

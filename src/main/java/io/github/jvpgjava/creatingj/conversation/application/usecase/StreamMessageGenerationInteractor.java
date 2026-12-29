@@ -19,6 +19,7 @@ import io.github.jvpgjava.creatingj.conversation.domain.ChatMessage;
 import io.github.jvpgjava.creatingj.conversation.domain.Conversation;
 import io.github.jvpgjava.creatingj.conversation.domain.Generation;
 import io.github.jvpgjava.creatingj.conversation.domain.GenerationStreamEvent;
+import io.github.jvpgjava.creatingj.conversation.domain.ImageAttachment;
 import io.github.jvpgjava.creatingj.conversation.domain.MessageRole;
 import io.github.jvpgjava.creatingj.inference.application.port.in.EnforceQuotaAndRecordUsageUseCase;
 import io.github.jvpgjava.creatingj.inference.application.port.in.EnforceQuotaAndRecordUsageUseCase.RecordUsageCommand;
@@ -57,6 +58,7 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
     private final SearchProjectKnowledgeUseCase searchKnowledge;
     private final LoadProjectRulesContextUseCase projectRules;
     private final OfficialDocsGroundingPort officialDocsGrounding;
+    private final String visionModel;
 
     public StreamMessageGenerationInteractor(
             ConversationStorePort conversationStore,
@@ -159,6 +161,40 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
             LoadProjectRulesContextUseCase projectRules,
             OfficialDocsGroundingPort officialDocsGrounding
     ) {
+        this(
+                conversationStore,
+                messageStore,
+                generationStore,
+                activeRegistry,
+                modelGateway,
+                quotaUsage,
+                auditPort,
+                clock,
+                defaultMaxTokens,
+                userMemories,
+                searchKnowledge,
+                projectRules,
+                officialDocsGrounding,
+                ImageMessageSupport.DEFAULT_VISION_MODEL
+        );
+    }
+
+    public StreamMessageGenerationInteractor(
+            ConversationStorePort conversationStore,
+            MessageStorePort messageStore,
+            GenerationStorePort generationStore,
+            ActiveGenerationRegistryPort activeRegistry,
+            ModelGatewayPort modelGateway,
+            EnforceQuotaAndRecordUsageUseCase quotaUsage,
+            AuditPort auditPort,
+            ClockPort clock,
+            int defaultMaxTokens,
+            LoadUserMemoryContextUseCase userMemories,
+            SearchProjectKnowledgeUseCase searchKnowledge,
+            LoadProjectRulesContextUseCase projectRules,
+            OfficialDocsGroundingPort officialDocsGrounding,
+            String visionModel
+    ) {
         this.conversationStore = conversationStore;
         this.messageStore = messageStore;
         this.generationStore = generationStore;
@@ -174,6 +210,7 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
         this.officialDocsGrounding = officialDocsGrounding == null
                 ? OfficialDocsGroundingPort.NOOP
                 : officialDocsGrounding;
+        this.visionModel = ImageMessageSupport.resolveVisionModel(visionModel);
     }
 
     @Override
@@ -183,13 +220,15 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
 
         quotaUsage.acquirePermit(command.actorUserId());
         Instant startedAt = clock.now();
+        String effectiveModelId = ImageMessageSupport.effectiveModelId(
+                conversation.modelId(), visionModel, command.attachments());
 
         int userSeq = messageStore.nextSequenceNumber(conversation.id());
         ChatMessage userMessage = messageStore.save(ChatMessage.create(
                 UUID.randomUUID(),
                 conversation.id(),
                 MessageRole.USER,
-                command.content(),
+                ImageAttachment.contentWithNotes(command.content(), command.attachments()),
                 userSeq,
                 startedAt
         ));
@@ -200,7 +239,7 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
                 conversation.id(),
                 command.actorUserId(),
                 userMessage.id(),
-                conversation.modelId(),
+                effectiveModelId,
                 startedAt
         ));
 
@@ -266,12 +305,13 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
                     projectCtx.rulesContext(),
                     projectCtx.ragContext(),
                     officialDocs,
-                    command.assistantMode()
+                    command.assistantMode(),
+                    ImageMessageSupport.toPromptImages(command.attachments())
             );
             List<PromptMessage> promptMessages = assembled.messages();
             promptChars = promptMessages.stream().mapToInt(m -> m.content().length()).sum();
             GenerationRequest request = new GenerationRequest(
-                    conversation.modelId(),
+                    effectiveModelId,
                     promptMessages,
                     defaultMaxTokens,
                     assembled.routeProfile().recommendedTemperature()
@@ -353,7 +393,8 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
                         "Falha de streaming com provedor de IA: " + code.name(),
                         endedAt
                 ));
-                sink.accept(GenerationStreamEvent.failed(generationId, eventSeq.getAndIncrement(), code.name()));
+                sink.accept(GenerationStreamEvent.failed(
+                        generationId, eventSeq.getAndIncrement(), code.name(), ex.getMessage()));
             }
         } finally {
             activeRegistry.unregister(generationId);
@@ -362,7 +403,7 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
                     command.actorUserId(),
                     conversation.id().value(),
                     generationId,
-                    conversation.modelId(),
+                    effectiveModelId,
                     UsageSource.CHAT_STREAM,
                     reportedUsage,
                     promptChars,

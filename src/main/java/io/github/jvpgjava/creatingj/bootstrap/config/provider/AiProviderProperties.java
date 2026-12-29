@@ -14,10 +14,12 @@ public final class AiProviderProperties {
 
     private static final String DEFAULT_BASE_URL = "https://api.trystac.com/v1";
     private static final String DEFAULT_CHAT_MODEL = "z-ai/glm-5.3-flash";
+    private static final String DEFAULT_VISION_MODEL = "qwen/qwen3.5-9b";
 
     private final String baseUrl;
     private final String apiKey;
     private final String chatModel;
+    private final String visionModel;
     private final String embeddingModel;
     private final boolean requireApiKey;
     private final boolean strictUrlValidation;
@@ -26,6 +28,7 @@ public final class AiProviderProperties {
             @DefaultValue(DEFAULT_BASE_URL) String baseUrl,
             @DefaultValue("") String apiKey,
             @DefaultValue(DEFAULT_CHAT_MODEL) String chatModel,
+            @DefaultValue(DEFAULT_VISION_MODEL) String visionModel,
             @DefaultValue("") String embeddingModel,
             @DefaultValue("false") boolean requireApiKey,
             @DefaultValue("true") boolean strictUrlValidation
@@ -33,6 +36,9 @@ public final class AiProviderProperties {
         this.baseUrl = baseUrl;
         this.apiKey = apiKey == null ? "" : apiKey;
         this.chatModel = chatModel;
+        this.visionModel = visionModel == null || visionModel.isBlank()
+                ? DEFAULT_VISION_MODEL
+                : visionModel.trim();
         this.embeddingModel = embeddingModel == null ? "" : embeddingModel;
         this.requireApiKey = requireApiKey;
         this.strictUrlValidation = strictUrlValidation;
@@ -48,6 +54,11 @@ public final class AiProviderProperties {
 
     public String chatModel() {
         return chatModel;
+    }
+
+    /** Modelo multimodal usado somente nas mensagens com imagem anexada. */
+    public String visionModel() {
+        return visionModel;
     }
 
     public String embeddingModel() {
@@ -139,6 +150,7 @@ public final class AiProviderProperties {
                 + "baseUrl='" + baseUrl + '\''
                 + ", apiKey='[REDACTED]'"
                 + ", chatModel='" + chatModel + '\''
+                + ", visionModel='" + visionModel + '\''
                 + ", embeddingModel='" + embeddingModel + '\''
                 + ", requireApiKey=" + requireApiKey
                 + ", strictUrlValidation=" + strictUrlValidation

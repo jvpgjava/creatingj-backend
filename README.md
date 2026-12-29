@@ -146,6 +146,8 @@ CREATINGJ_DB_PASSWORD=sua-senha-do-postgres
 CRJ_API_BASE_URL=https://api.seu-provedor.com/v1
 CRJ_API_KEY=sua-chave-de-api
 CRJ_CHAT_MODEL=seu-modelo-de-chat
+# Modelo multimodal usado somente nas mensagens com imagem anexada
+CRJ_VISION_MODEL=qwen/qwen3.5-9b
 
 # Embeddings (padrão recomendado: Spring AI ONNX local 768 dimensões)
 CRJ_EMBEDDING_PROVIDER=onnx-local
@@ -282,6 +284,7 @@ CREATINGJ_KNOWLEDGE_EMBEDDING_STRICT_URL_VALIDATION=false
 | `CRJ_API_BASE_URL` | Não | Configurável | URL base OpenAI-compatible do provedor de chat/agente |
 | `CRJ_API_KEY` | Em `prod` | — | Chave de API do provedor de IA |
 | `CRJ_CHAT_MODEL` | Não | Configurável | Modelo padrão de chat e planejamento de agente |
+| `CRJ_VISION_MODEL` | Não | `qwen/qwen3.5-9b` | Modelo multimodal usado somente quando a mensagem traz imagem em `attachments` (máx. 4, 5 MiB cada, png/jpeg/webp/gif conferidos pelos bytes; o base64 não é persistido, só a nota `[imagem: nome]` no histórico) |
 | `CRJ_EMBEDDING_PROVIDER` | Não | `local-hash` (`onnx-local` em `prod`) | Provedor de embeddings: `onnx-local`, `openai-compatible` ou `local-hash` |
 | `CRJ_EMBEDDING_DIMENSIONS` | Não | `768` | Dimensão dos vetores (`16` a `4096`; HNSW otimizado para `384`, `768`, `1024`, `1536`) |
 | `CRJ_EMBEDDING_BASE_URL` | Não | `CRJ_API_BASE_URL` | URL base do endpoint `/embeddings` quando `openai-compatible` |

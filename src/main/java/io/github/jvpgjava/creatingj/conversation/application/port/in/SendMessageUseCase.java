@@ -4,6 +4,7 @@ import io.github.jvpgjava.creatingj.common.domain.AssistantMode;
 import io.github.jvpgjava.creatingj.conversation.domain.ChatMessage;
 import io.github.jvpgjava.creatingj.conversation.domain.ConversationId;
 import io.github.jvpgjava.creatingj.conversation.domain.Generation;
+import io.github.jvpgjava.creatingj.conversation.domain.ImageAttachment;
 import io.github.jvpgjava.creatingj.identity.domain.UserId;
 import io.github.jvpgjava.creatingj.project.domain.ProjectId;
 
@@ -18,15 +19,17 @@ public interface SendMessageUseCase {
             ConversationId conversationId,
             String content,
             ProjectId projectId,
-            AssistantMode assistantMode
+            AssistantMode assistantMode,
+            List<ImageAttachment> attachments
     ) {
 
         public SendMessageCommand {
             assistantMode = assistantMode == null ? AssistantMode.DEFAULT : assistantMode;
+            attachments = attachments == null ? List.of() : List.copyOf(attachments);
         }
 
         public SendMessageCommand(UserId actorUserId, ConversationId conversationId, String content) {
-            this(actorUserId, conversationId, content, null, AssistantMode.DEFAULT);
+            this(actorUserId, conversationId, content, null, AssistantMode.DEFAULT, List.of());
         }
 
         public SendMessageCommand(
@@ -35,7 +38,17 @@ public interface SendMessageUseCase {
                 String content,
                 ProjectId projectId
         ) {
-            this(actorUserId, conversationId, content, projectId, AssistantMode.DEFAULT);
+            this(actorUserId, conversationId, content, projectId, AssistantMode.DEFAULT, List.of());
+        }
+
+        public SendMessageCommand(
+                UserId actorUserId,
+                ConversationId conversationId,
+                String content,
+                ProjectId projectId,
+                AssistantMode assistantMode
+        ) {
+            this(actorUserId, conversationId, content, projectId, assistantMode, List.of());
         }
     }
 

@@ -17,6 +17,7 @@ class AiProviderPropertiesTest {
                 "https://api.trystac.com/v1",
                 "crj-super-secret-value-12345",
                 "z-ai/glm-5.3-flash",
+                "qwen/qwen3.5-9b",
                 "",
                 true,
                 true
@@ -29,11 +30,25 @@ class AiProviderPropertiesTest {
     }
 
     @Test
+    void shouldDefaultVisionModelWhenBlankAndKeepConfiguredValue() {
+        var blank = new AiProviderProperties(
+                "https://api.trystac.com/v1", "dummy-key", "z-ai/glm-5.3-flash", "  ", "", false, true);
+        assertThat(blank.visionModel()).isEqualTo("qwen/qwen3.5-9b");
+
+        var configured = new AiProviderProperties(
+                "https://api.trystac.com/v1", "dummy-key", "z-ai/glm-5.3-flash",
+                "outro/modelo-visao", "", false, true);
+        assertThat(configured.visionModel()).isEqualTo("outro/modelo-visao");
+        assertThat(configured.toString()).contains("outro/modelo-visao");
+    }
+
+    @Test
     void shouldRequireApiKeyWhenPolicyEnforcesIt() {
         var props = new AiProviderProperties(
                 "https://api.trystac.com/v1",
                 "   ",
                 "z-ai/glm-5.3-flash",
+                "qwen/qwen3.5-9b",
                 "",
                 true,
                 true
@@ -61,6 +76,7 @@ class AiProviderPropertiesTest {
                 unsafeUrl,
                 "dummy-key",
                 "z-ai/glm-5.3-flash",
+                "qwen/qwen3.5-9b",
                 "",
                 false,
                 true
@@ -76,6 +92,7 @@ class AiProviderPropertiesTest {
                 "http://127.0.0.1:18089/v1",
                 "",
                 "z-ai/glm-5.3-flash",
+                "qwen/qwen3.5-9b",
                 "",
                 false,
                 false

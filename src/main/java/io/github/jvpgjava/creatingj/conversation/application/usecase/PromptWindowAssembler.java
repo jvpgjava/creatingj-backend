@@ -7,6 +7,7 @@ import io.github.jvpgjava.creatingj.conversation.domain.ChatMessage;
 import io.github.jvpgjava.creatingj.conversation.domain.ConversationContextCompactor;
 import io.github.jvpgjava.creatingj.conversation.domain.MessageRole;
 import io.github.jvpgjava.creatingj.inference.domain.ChatRole;
+import io.github.jvpgjava.creatingj.inference.domain.PromptImage;
 import io.github.jvpgjava.creatingj.inference.domain.PromptMessage;
 
 import java.util.ArrayList;
@@ -93,6 +94,20 @@ final class PromptWindowAssembler {
             String officialDocsContext,
             AssistantMode assistantMode
     ) {
+        return assembleDetailed(
+                history, userMemoryContext, projectRulesContext, projectRagContext,
+                officialDocsContext, assistantMode, List.of());
+    }
+
+    static AssembledPrompt assembleDetailed(
+            List<ChatMessage> history,
+            String userMemoryContext,
+            String projectRulesContext,
+            String projectRagContext,
+            String officialDocsContext,
+            AssistantMode assistantMode,
+            List<PromptImage> latestMessageImages
+    ) {
         List<ChatMessage> window = new ArrayList<>();
         int totalChars = 0;
         int oldestIncludedIdx = history.size();
@@ -154,7 +169,12 @@ final class PromptWindowAssembler {
                     content = content + "\n[Contexto da pergunta anterior na conversa: " + standalone + "]";
                 }
             }
-            result.add(new PromptMessage(toChatRole(msg.role()), content));
+            // As imagens vao somente na mensagem atual: o historico guarda
+            // apenas a nota [imagem: nome], sem base64 para reenviar depois.
+            List<PromptImage> images = i == 0 && msg.role() == MessageRole.USER
+                    ? latestMessageImages
+                    : List.of();
+            result.add(new PromptMessage(toChatRole(msg.role()), content, images));
         }
         return new AssembledPrompt(List.copyOf(result), routeProfile);
     }

@@ -8,6 +8,7 @@ import io.github.jvpgjava.creatingj.inference.domain.GenerationChunk;
 import io.github.jvpgjava.creatingj.inference.domain.GenerationRequest;
 import io.github.jvpgjava.creatingj.inference.domain.ModelCompletionResult;
 import io.github.jvpgjava.creatingj.inference.domain.ModelProviderException;
+import io.github.jvpgjava.creatingj.inference.domain.PromptImage;
 import io.github.jvpgjava.creatingj.inference.domain.PromptMessage;
 import io.github.jvpgjava.creatingj.inference.domain.ProviderFailureKind;
 import org.junit.jupiter.api.AfterEach;
@@ -37,6 +38,7 @@ class OpenAiCompatibleModelGatewayTest {
     private AtomicReference<String> nextBody;
     private AtomicReference<String> nextContentType;
     private AtomicInteger artificialDelayMs;
+    private AtomicReference<String> lastRequestBody;
     private OpenAiCompatibleModelGatewayAdapter adapter;
 
     @BeforeEach
@@ -45,6 +47,7 @@ class OpenAiCompatibleModelGatewayTest {
         nextBody = new AtomicReference<>("");
         nextContentType = new AtomicReference<>("application/json");
         artificialDelayMs = new AtomicInteger(0);
+        lastRequestBody = new AtomicReference<>("");
 
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v1/models", exchange -> {
@@ -58,6 +61,7 @@ class OpenAiCompatibleModelGatewayTest {
             }
         });
         server.createContext("/v1/chat/completions", exchange -> {
+            lastRequestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             int delay = artificialDelayMs.get();
             if (delay > 0) {
                 try {
@@ -76,7 +80,7 @@ class OpenAiCompatibleModelGatewayTest {
         server.start();
 
         String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
-        var props = new AiProviderProperties(baseUrl, FAKE_SECRET, "z-ai/glm-5.3-flash", "", false, false);
+        var props = new AiProviderProperties(baseUrl, FAKE_SECRET, "z-ai/glm-5.3-flash", "qwen/qwen3.5-9b", "", false, false);
         adapter = new OpenAiCompatibleModelGatewayAdapter(
                 props, new ObjectMapper(), Duration.ofSeconds(2), Duration.ofSeconds(2));
     }
@@ -124,6 +128,48 @@ class OpenAiCompatibleModelGatewayTest {
         assertThat(streamed.content()).isEqualTo("Ola SSE!");
         assertThat(streamed.usage().totalTokens()).isEqualTo(15);
         assertThat(chunks).extracting(GenerationChunk::deltaText).containsExactly("Ola ", "SSE!");
+    }
+
+    @Test
+    void shouldSendImageAsContentPartsAndKeepTextOnlyPayloadAsPlainString() throws Exception {
+        nextBody.set("""
+                {
+                  "model": "qwen/qwen3.5-9b",
+                  "choices": [{"message": {"role": "assistant", "content": "Vejo um print"},
+                               "finish_reason": "stop"}],
+                  "usage": {"prompt_tokens": 20, "completion_tokens": 4, "total_tokens": 24}
+                }
+                """);
+        String pngBase64 = java.util.Base64.getEncoder().encodeToString(new byte[]{
+                (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A});
+        var imageRequest = new GenerationRequest(
+                "qwen/qwen3.5-9b",
+                List.of(
+                        new PromptMessage(ChatRole.SYSTEM, "Seja breve"),
+                        new PromptMessage(ChatRole.USER, "O que e isso?",
+                                List.of(new PromptImage("image/png", pngBase64)))),
+                512, 0.2);
+        assertThat(adapter.complete(imageRequest).content()).isEqualTo("Vejo um print");
+
+        var payload = new ObjectMapper().readTree(lastRequestBody.get());
+        assertThat(payload.path("model").asString()).isEqualTo("qwen/qwen3.5-9b");
+        // Mensagem sem imagem continua string simples, como antes.
+        assertThat(payload.path("messages").get(0).path("content").isString()).isTrue();
+        var parts = payload.path("messages").get(1).path("content");
+        assertThat(parts.isArray()).isTrue();
+        assertThat(parts.get(0).path("type").asString()).isEqualTo("text");
+        assertThat(parts.get(0).path("text").asString()).isEqualTo("O que e isso?");
+        assertThat(parts.get(1).path("type").asString()).isEqualTo("image_url");
+        assertThat(parts.get(1).path("image_url").path("url").asString())
+                .isEqualTo("data:image/png;base64," + pngBase64);
+
+        var textRequest = new GenerationRequest(
+                "z-ai/glm-5.3-flash", List.of(new PromptMessage(ChatRole.USER, "Oi")), 512, 0.2);
+        adapter.complete(textRequest);
+        var textPayload = new ObjectMapper().readTree(lastRequestBody.get());
+        assertThat(textPayload.path("messages").get(0).path("content").isString()).isTrue();
+        assertThat(textPayload.path("messages").get(0).path("content").asString()).isEqualTo("Oi");
+        assertThat(lastRequestBody.get()).doesNotContain("image_url");
     }
 
     @Test

@@ -90,12 +90,13 @@ public class ConversationBeansConfig {
             LoadProjectRulesContextUseCase projectRules,
             OfficialDocsGroundingPort officialDocsGrounding,
             GuardrailJudgePort guardrailJudge,
+            AiProviderProperties providerProperties,
             @Value("${creatingj.provider.ai.default-max-tokens:4096}") int defaultMaxTokens
     ) {
         return new SendMessageInteractor(
                 conversationStore, messageStore, generationStore, modelGateway, quotaUsage,
                 auditPort, clockPort, defaultMaxTokens, userMemories, searchKnowledge, projectRules,
-                officialDocsGrounding, guardrailJudge);
+                officialDocsGrounding, guardrailJudge, providerProperties.visionModel());
     }
 
     @Bean
@@ -112,12 +113,13 @@ public class ConversationBeansConfig {
             SearchProjectKnowledgeUseCase searchKnowledge,
             LoadProjectRulesContextUseCase projectRules,
             OfficialDocsGroundingPort officialDocsGrounding,
+            AiProviderProperties providerProperties,
             @Value("${creatingj.provider.ai.default-max-tokens:4096}") int defaultMaxTokens
     ) {
         return new StreamMessageGenerationInteractor(
                 conversationStore, messageStore, generationStore, activeRegistry, modelGateway, quotaUsage,
                 auditPort, clockPort, defaultMaxTokens, userMemories, searchKnowledge, projectRules,
-                officialDocsGrounding);
+                officialDocsGrounding, providerProperties.visionModel());
     }
 
     @Bean

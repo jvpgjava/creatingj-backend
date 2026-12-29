@@ -20,6 +20,7 @@ import io.github.jvpgjava.creatingj.conversation.application.port.out.OfficialDo
 import io.github.jvpgjava.creatingj.conversation.domain.ChatMessage;
 import io.github.jvpgjava.creatingj.conversation.domain.Conversation;
 import io.github.jvpgjava.creatingj.conversation.domain.Generation;
+import io.github.jvpgjava.creatingj.conversation.domain.ImageAttachment;
 import io.github.jvpgjava.creatingj.conversation.domain.MessageRole;
 import io.github.jvpgjava.creatingj.inference.application.port.in.EnforceQuotaAndRecordUsageUseCase;
 import io.github.jvpgjava.creatingj.inference.application.port.in.EnforceQuotaAndRecordUsageUseCase.RecordUsageCommand;
@@ -56,6 +57,7 @@ public final class SendMessageInteractor implements SendMessageUseCase {
     private final LoadProjectRulesContextUseCase projectRules;
     private final OfficialDocsGroundingPort officialDocsGrounding;
     private final GuardrailJudgePort guardrailJudge;
+    private final String visionModel;
 
     public SendMessageInteractor(
             ConversationStorePort conversationStore,
@@ -183,6 +185,40 @@ public final class SendMessageInteractor implements SendMessageUseCase {
             OfficialDocsGroundingPort officialDocsGrounding,
             GuardrailJudgePort guardrailJudge
     ) {
+        this(
+                conversationStore,
+                messageStore,
+                generationStore,
+                modelGateway,
+                quotaUsage,
+                auditPort,
+                clock,
+                defaultMaxTokens,
+                userMemories,
+                searchKnowledge,
+                projectRules,
+                officialDocsGrounding,
+                guardrailJudge,
+                ImageMessageSupport.DEFAULT_VISION_MODEL
+        );
+    }
+
+    public SendMessageInteractor(
+            ConversationStorePort conversationStore,
+            MessageStorePort messageStore,
+            GenerationStorePort generationStore,
+            ModelGatewayPort modelGateway,
+            EnforceQuotaAndRecordUsageUseCase quotaUsage,
+            AuditPort auditPort,
+            ClockPort clock,
+            int defaultMaxTokens,
+            LoadUserMemoryContextUseCase userMemories,
+            SearchProjectKnowledgeUseCase searchKnowledge,
+            LoadProjectRulesContextUseCase projectRules,
+            OfficialDocsGroundingPort officialDocsGrounding,
+            GuardrailJudgePort guardrailJudge,
+            String visionModel
+    ) {
         this.conversationStore = conversationStore;
         this.messageStore = messageStore;
         this.generationStore = generationStore;
@@ -198,6 +234,7 @@ public final class SendMessageInteractor implements SendMessageUseCase {
                 ? OfficialDocsGroundingPort.NOOP
                 : officialDocsGrounding;
         this.guardrailJudge = guardrailJudge == null ? GuardrailJudgePort.NOOP : guardrailJudge;
+        this.visionModel = ImageMessageSupport.resolveVisionModel(visionModel);
     }
 
     @Override
@@ -207,13 +244,15 @@ public final class SendMessageInteractor implements SendMessageUseCase {
 
         quotaUsage.acquirePermit(command.actorUserId());
         Instant startedAt = clock.now();
+        String effectiveModelId = ImageMessageSupport.effectiveModelId(
+                conversation.modelId(), visionModel, command.attachments());
 
         int userSeq = messageStore.nextSequenceNumber(conversation.id());
         ChatMessage userMessage = messageStore.save(ChatMessage.create(
                 UUID.randomUUID(),
                 conversation.id(),
                 MessageRole.USER,
-                command.content(),
+                ImageAttachment.contentWithNotes(command.content(), command.attachments()),
                 userSeq,
                 startedAt
         ));
@@ -223,7 +262,7 @@ public final class SendMessageInteractor implements SendMessageUseCase {
                 conversation.id(),
                 command.actorUserId(),
                 userMessage.id(),
-                conversation.modelId(),
+                effectiveModelId,
                 startedAt
         ));
 
@@ -288,12 +327,13 @@ public final class SendMessageInteractor implements SendMessageUseCase {
                     projectCtx.rulesContext(),
                     projectCtx.ragContext(),
                     officialDocs,
-                    command.assistantMode()
+                    command.assistantMode(),
+                    ImageMessageSupport.toPromptImages(command.attachments())
             );
             List<PromptMessage> promptMessages = assembled.messages();
             promptChars = promptMessages.stream().mapToInt(m -> m.content().length()).sum();
             GenerationRequest request = new GenerationRequest(
-                    conversation.modelId(),
+                    effectiveModelId,
                     promptMessages,
                     defaultMaxTokens,
                     assembled.routeProfile().recommendedTemperature()
@@ -382,7 +422,7 @@ public final class SendMessageInteractor implements SendMessageUseCase {
                     command.actorUserId(),
                     conversation.id().value(),
                     generation.id(),
-                    conversation.modelId(),
+                    effectiveModelId,
                     UsageSource.CHAT_SYNC,
                     reportedUsage,
                     promptChars,
