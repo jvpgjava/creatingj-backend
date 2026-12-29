@@ -22,6 +22,8 @@ public record SseGenerationEventPayload(
         @Schema(description = "Total de tokens (preenchido no encerramento)", example = "305", nullable = true)
         Integer totalTokens,
         @Schema(description = "Codigo de erro em caso de falha", nullable = true)
-        String errorCode
+        String errorCode,
+        @Schema(description = "Mensagem de erro legivel em caso de falha", nullable = true)
+        String errorMessage
 ) {
 }

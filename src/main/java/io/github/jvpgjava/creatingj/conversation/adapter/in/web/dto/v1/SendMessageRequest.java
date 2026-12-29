@@ -4,6 +4,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import java.util.List;
+
 @Schema(description = "Payload para envio de uma mensagem de usuario na conversa")
 public record SendMessageRequest(
         @Schema(description = "Texto da mensagem a ser enviada ao modelo",
@@ -13,14 +15,21 @@ public record SendMessageRequest(
         @Size(max = 64) String projectId,
         @Schema(description = "Modo opcional da IA: DEFAULT, EDU (ensino/onboarding) ou ARCHITECT (design patterns)",
                 example = "DEFAULT")
-        @Size(max = 32) String assistantMode
+        @Size(max = 32) String assistantMode,
+        @Schema(description = "Imagens opcionais da mensagem (maximo de 4, 5 MiB cada, "
+                + "png/jpeg/webp/gif). Com imagem, a resposta vem do modelo de visao configurado.")
+        List<ImageAttachmentRequest> attachments
 ) {
 
     public SendMessageRequest(String content) {
-        this(content, null, null);
+        this(content, null, null, null);
     }
 
     public SendMessageRequest(String content, String projectId) {
-        this(content, projectId, null);
+        this(content, projectId, null, null);
+    }
+
+    public SendMessageRequest(String content, String projectId, String assistantMode) {
+        this(content, projectId, assistantMode, null);
     }
 }

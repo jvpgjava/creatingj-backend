@@ -3672,6 +3672,22 @@ components:
           format: date-time
           description: Instante UTC da ultima interacao
           example: 2026-11-22T18:05:12Z
+    ImageAttachmentRequest:
+      type: object
+      description: "Imagem anexada a mensagem (maximo de 4 por mensagem, 5 MiB cada).\
+        \ O servidor confere o tipo pelos bytes reais e nao persiste o base64."
+      properties:
+        name:
+          type: string
+          description: "Nome do arquivo da imagem, usado na nota do historico"
+          example: print-erro.png
+        mime:
+          type: string
+          description: "Tipo da imagem: image/png, image/jpeg, image/webp ou image/gif"
+          example: image/png
+        dataBase64:
+          type: string
+          description: "Conteudo da imagem em base64, sem o prefixo data URI"
     SendMessageRequest:
       type: object
       description: Payload para envio de uma mensagem de usuario na conversa
@@ -3695,6 +3711,12 @@ components:
           example: DEFAULT
           maxLength: 32
           minLength: 0
+        attachments:
+          type: array
+          description: "Imagens opcionais da mensagem (maximo de 4, 5 MiB cada, png/jpeg/webp/gif).\
+            \ Com imagem, a resposta vem do modelo de visao configurado."
+          items:
+            $ref: "#/components/schemas/ImageAttachmentRequest"
       required:
       - content
     GenerationSummaryResponse:

@@ -6,6 +6,7 @@ import io.github.jvpgjava.creatingj.inference.domain.GenerationChunk;
 import io.github.jvpgjava.creatingj.inference.domain.GenerationRequest;
 import io.github.jvpgjava.creatingj.inference.domain.ModelCompletionResult;
 import io.github.jvpgjava.creatingj.inference.domain.ModelProviderException;
+import io.github.jvpgjava.creatingj.inference.domain.PromptMessage;
 import io.github.jvpgjava.creatingj.inference.domain.ProviderFailureKind;
 import io.github.jvpgjava.creatingj.inference.domain.TokenUsage;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -211,9 +212,9 @@ public final class OpenAiCompatibleModelGatewayAdapter implements ModelGatewayPo
         return URI.create(base + suffix);
     }
 
-    private String serializeChatPayload(GenerationRequest request, boolean stream) {
-        List<Map<String, String>> messages = request.messages().stream()
-                .map(m -> Map.of("role", m.role().name().toLowerCase(Locale.ROOT), "content", m.content()))
+    String serializeChatPayload(GenerationRequest request, boolean stream) {
+        List<Map<String, Object>> messages = request.messages().stream()
+                .map(OpenAiCompatibleModelGatewayAdapter::serializeMessage)
                 .toList();
 
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -226,6 +227,25 @@ public final class OpenAiCompatibleModelGatewayAdapter implements ModelGatewayPo
             payload.put("stream_options", Map.of("include_usage", true));
         }
         return objectMapper.writeValueAsString(payload);
+    }
+
+    private static Map<String, Object> serializeMessage(PromptMessage message) {
+        Map<String, Object> serialized = new LinkedHashMap<>();
+        serialized.put("role", message.role().name().toLowerCase(Locale.ROOT));
+        if (!message.hasImages()) {
+            // Caminho antigo, byte a byte: content continua uma string simples.
+            serialized.put("content", message.content());
+            return serialized;
+        }
+        List<Map<String, Object>> parts = new ArrayList<>(message.images().size() + 1);
+        parts.add(Map.of("type", "text", "text", message.content()));
+        for (var image : message.images()) {
+            parts.add(Map.of(
+                    "type", "image_url",
+                    "image_url", Map.of("url", image.dataUri())));
+        }
+        serialized.put("content", parts);
+        return serialized;
     }
 
     private JsonNode parseJson(String body) {
@@ -247,7 +267,7 @@ public final class OpenAiCompatibleModelGatewayAdapter implements ModelGatewayPo
         return new TokenUsage(prompt, completion, total);
     }
 
-    private static void verifySuccessStatus(int statusCode) {
+    static void verifySuccessStatus(int statusCode) {
         if (statusCode >= 200 && statusCode < 300) {
             return;
         }
@@ -263,7 +283,10 @@ public final class OpenAiCompatibleModelGatewayAdapter implements ModelGatewayPo
             throw new ModelProviderException(ProviderFailureKind.UNAVAILABLE,
                     "Provedor de IA temporariamente indisponivel.");
         }
+        // O corpo do erro nao e ecoado (pode conter dados sensiveis), mas o
+        // status vai na mensagem: um 400 de modelo sem visao, por exemplo,
+        // nao pode virar um generico "erro ao comunicar".
         throw new ModelProviderException(ProviderFailureKind.BAD_RESPONSE,
-                "Erro ao comunicar com o provedor de IA.");
+                "Provedor de IA recusou a requisicao (HTTP " + statusCode + ").");
     }
 }

@@ -14,17 +14,18 @@ public record GenerationStreamEvent(
         Integer promptTokens,
         Integer completionTokens,
         Integer totalTokens,
-        String errorCode
+        String errorCode,
+        String errorMessage
 ) {
 
     public static GenerationStreamEvent started(UUID generationId, int sequence) {
         return new GenerationStreamEvent(generationId + ":" + sequence, "generation.started", generationId,
-                GenerationStatus.STREAMING, null, null, null, null, null, null);
+                GenerationStatus.STREAMING, null, null, null, null, null, null, null);
     }
 
     public static GenerationStreamEvent delta(UUID generationId, int sequence, String delta) {
         return new GenerationStreamEvent(generationId + ":" + sequence, "generation.delta", generationId,
-                GenerationStatus.STREAMING, delta, null, null, null, null, null);
+                GenerationStatus.STREAMING, delta, null, null, null, null, null, null);
     }
 
     public static GenerationStreamEvent completed(
@@ -36,16 +37,21 @@ public record GenerationStreamEvent(
         TokenUsage resolved = usage == null ? TokenUsage.empty() : usage;
         return new GenerationStreamEvent(generationId + ":" + sequence, "generation.completed", generationId,
                 GenerationStatus.COMPLETED, null, assistantMessageId,
-                resolved.promptTokens(), resolved.completionTokens(), resolved.totalTokens(), null);
+                resolved.promptTokens(), resolved.completionTokens(), resolved.totalTokens(), null, null);
     }
 
     public static GenerationStreamEvent cancelled(UUID generationId, int sequence) {
         return new GenerationStreamEvent(generationId + ":" + sequence, "generation.cancelled", generationId,
-                GenerationStatus.CANCELLED, null, null, null, null, null, null);
+                GenerationStatus.CANCELLED, null, null, null, null, null, null, null);
     }
 
     public static GenerationStreamEvent failed(UUID generationId, int sequence, String errorCode) {
+        return failed(generationId, sequence, errorCode, null);
+    }
+
+    public static GenerationStreamEvent failed(
+            UUID generationId, int sequence, String errorCode, String errorMessage) {
         return new GenerationStreamEvent(generationId + ":" + sequence, "generation.failed", generationId,
-                GenerationStatus.FAILED, null, null, null, null, null, errorCode);
+                GenerationStatus.FAILED, null, null, null, null, null, errorCode, errorMessage);
     }
 }

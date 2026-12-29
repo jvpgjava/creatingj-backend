@@ -62,6 +62,7 @@ creatingj:
       base-url: ${CRJ_API_BASE_URL:https://api.trystac.com/v1}
       api-key: ${CRJ_API_KEY:}
       chat-model: ${CRJ_CHAT_MODEL:z-ai/glm-5.3-flash}
+      vision-model: ${CRJ_VISION_MODEL:qwen/qwen3.5-9b}
       embedding-model: ${CRJ_EMBEDDING_MODEL:}
       require-api-key: false
       strict-url-validation: true
