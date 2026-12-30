@@ -189,7 +189,7 @@ O gateway de inferência (`OpenAiCompatibleModelGatewayAdapter`) é totalmente d
 | Provedor | `CRJ_API_BASE_URL` | Exemplo de `CRJ_CHAT_MODEL` |
 | :--- | :--- | :--- |
 | **OpenAI** | `https://api.openai.com/v1` | `gpt-4.1-mini` |
-| **Google Gemini (OpenAI-compat)** | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash` |
+| **Google Gemini (OpenAI-compat)** | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.5-flash-lite` |
 | **OpenRouter** | `https://openrouter.ai/api/v1` | `anthropic/claude-sonnet-4` |
 | **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-flash` |
 | **Groq** | `https://api.groq.com/openai/v1` | `openai/gpt-oss-120b` |
@@ -215,7 +215,7 @@ só entra no pool quando a chave dele existe no env do servidor.
 | :--- | :--- | :--- | :--- |
 | **TryStac** (base) | `CRJ_API_KEY` | `CRJ_CHAT_MODEL` (GLM), `CRJ_VISION_MODEL` (Qwen) | Desconhecida |
 | **DeepSeek** | `DEEPSEEK_API_KEY` | `deepseek-flash`, `deepseek-v4-pro` | Pode treinar |
-| **Gemini** | `GEMINI_API_KEY` | `gemini-2.5-flash` (free, visão), `gemini-2.5-pro` (visão) | Pode treinar (faixa free) |
+| **Gemini** | `GEMINI_API_KEY` | `gemini-3.5-flash-lite` (free, visão), `gemini-3.8-flash` (free, visão) | Pode treinar (faixa free) |
 | **Groq** | `GROQ_API_KEY` | `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `qwen/qwen3.8-27b` (visão) | Não treina |
 | **Z.ai** | `ZAI_API_KEY` (ou `Z_AI_API_KEY`) | `glm-4.7-flash` (free, chat/qualidade), `glm-4.5-flash` (free, rápido), `glm-4.6v-flash` (free, visão) | Não treina (doc Z.ai: sem treino em conteúdo de API) |
 | **Kilo** | `KILO_API_KEY` + `KILO_MODEL` | Sem padrão: defina `KILO_MODEL` | Desconhecida |

@@ -52,10 +52,10 @@ public final class ProviderPoolFactory {
             ProviderId.GEMINI, new Catalog(
                     "https://generativelanguage.googleapis.com/v1beta/openai",
                     PrivacyClass.MAY_TRAIN, 1_000_000, 0,
-                    new Slot("gemini-2.5-flash", 82, 90, true, true),
-                    new Slot("gemini-2.5-flash", 82, 92, true, true),
-                    new Slot("gemini-2.5-pro", 92, 55, true, false),
-                    new Slot("gemini-2.5-flash", 82, 90, true, true)),
+                    new Slot("gemini-3.5-flash-lite", 82, 90, true, true),
+                    new Slot("gemini-3.5-flash-lite", 82, 92, true, true),
+                    new Slot("gemini-3.8-flash", 92, 55, true, true),
+                    new Slot("gemini-3.5-flash-lite", 82, 90, true, true)),
             ProviderId.GROQ, new Catalog(
                     "https://api.groq.com/openai/v1", PrivacyClass.NO_TRAINING, 128_000, 30,
                     new Slot("openai/gpt-oss-120b", 80, 95, false, true),

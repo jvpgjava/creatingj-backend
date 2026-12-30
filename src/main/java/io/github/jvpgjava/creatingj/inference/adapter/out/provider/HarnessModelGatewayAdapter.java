@@ -181,7 +181,9 @@ public final class HarnessModelGatewayAdapter implements ModelGatewayPort, Provi
         GenerationRequest request = new GenerationRequest(
                 descriptor.modelId(),
                 List.of(new PromptMessage(ChatRole.USER, "Responda apenas: ok")),
-                32, 0.0);
+                // Teto folgado: modelo com raciocinio gasta tokens pensando
+                // antes de responder e um teto curto volta vazio.
+                256, 0.0);
         Instant now = clock.now();
         recordAttempt(descriptor, now);
         long startedNanos = System.nanoTime();
