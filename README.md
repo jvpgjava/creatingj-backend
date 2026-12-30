@@ -191,8 +191,8 @@ O gateway de inferência (`OpenAiCompatibleModelGatewayAdapter`) é totalmente d
 | **OpenAI** | `https://api.openai.com/v1` | `gpt-4.1-mini` |
 | **Google Gemini (OpenAI-compat)** | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash` |
 | **OpenRouter** | `https://openrouter.ai/api/v1` | `anthropic/claude-sonnet-4` |
-| **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-chat` |
-| **Groq** | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
+| **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-flash` |
+| **Groq** | `https://api.groq.com/openai/v1` | `openai/gpt-oss-120b` |
 | **Ollama local** *(com `CREATINGJ_PROVIDER_AI_STRICT_URL_VALIDATION=false`)* | `http://127.0.0.1:11434/v1` | `qwen2.5-coder:7b` |
 
 ---
@@ -214,12 +214,12 @@ só entra no pool quando a chave dele existe no env do servidor.
 | Provedor | Chave (env) | Modelos padrão do catálogo | Privacidade registrada |
 | :--- | :--- | :--- | :--- |
 | **TryStac** (base) | `CRJ_API_KEY` | `CRJ_CHAT_MODEL` (GLM), `CRJ_VISION_MODEL` (Qwen) | Desconhecida |
-| **DeepSeek** | `DEEPSEEK_API_KEY` | `deepseek-chat`, `deepseek-reasoner` | Pode treinar |
+| **DeepSeek** | `DEEPSEEK_API_KEY` | `deepseek-flash`, `deepseek-v4-pro` | Pode treinar |
 | **Gemini** | `GEMINI_API_KEY` | `gemini-2.5-flash` (free, visão), `gemini-2.5-pro` (visão) | Pode treinar (faixa free) |
-| **Groq** | `GROQ_API_KEY` | `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`, Llama 4 Scout (visão) | Não treina |
+| **Groq** | `GROQ_API_KEY` | `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `qwen/qwen3.8-27b` (visão) | Não treina |
 | **Z.ai** | `ZAI_API_KEY` (ou `Z_AI_API_KEY`) | `glm-4.7-flash` (free, chat/qualidade), `glm-4.5-flash` (free, rápido), `glm-4.6v-flash` (free, visão) | Não treina (doc Z.ai: sem treino em conteúdo de API) |
 | **Kilo** | `KILO_API_KEY` + `KILO_MODEL` | Sem padrão: defina `KILO_MODEL` | Desconhecida |
-| **OpenRouter** | `OPENROUTER_API_KEY` | `openrouter/auto` | Desconhecida |
+| **OpenRouter** | `OPENROUTER_API_KEY` | `openrouter/free` (free) | Desconhecida |
 | **Cloudflare Workers AI** | `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` | Llama 3.3 70B, Llama 3.1 8B, Llama 3.2 Vision | Não treina |
 
 Para cada provedor opcional valem os mesmos nomes com o prefixo dele

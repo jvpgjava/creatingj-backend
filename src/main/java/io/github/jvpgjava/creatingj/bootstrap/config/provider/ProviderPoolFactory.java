@@ -45,9 +45,9 @@ public final class ProviderPoolFactory {
     private static final Map<ProviderId, Catalog> CATALOG = Map.of(
             ProviderId.DEEPSEEK, new Catalog(
                     "https://api.deepseek.com/v1", PrivacyClass.MAY_TRAIN, 128_000, 0,
-                    new Slot("deepseek-chat", 80, 70, false, false),
-                    new Slot("deepseek-chat", 80, 78, false, false),
-                    new Slot("deepseek-reasoner", 88, 45, false, false),
+                    new Slot("deepseek-flash", 80, 70, false, false),
+                    new Slot("deepseek-flash", 80, 78, false, false),
+                    new Slot("deepseek-v4-pro", 88, 45, false, false),
                     new Slot("", 0, 0, true, false)),
             ProviderId.GEMINI, new Catalog(
                     "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -58,10 +58,10 @@ public final class ProviderPoolFactory {
                     new Slot("gemini-2.5-flash", 82, 90, true, true)),
             ProviderId.GROQ, new Catalog(
                     "https://api.groq.com/openai/v1", PrivacyClass.NO_TRAINING, 128_000, 30,
-                    new Slot("llama-3.3-70b-versatile", 78, 95, false, true),
-                    new Slot("llama-3.1-8b-instant", 55, 99, false, true),
-                    new Slot("llama-3.3-70b-versatile", 80, 93, false, true),
-                    new Slot("meta-llama/llama-4-scout-17b-16e-instruct", 70, 90, true, true)),
+                    new Slot("openai/gpt-oss-120b", 80, 95, false, true),
+                    new Slot("openai/gpt-oss-20b", 62, 99, false, true),
+                    new Slot("openai/gpt-oss-120b", 82, 93, false, true),
+                    new Slot("qwen/qwen3.8-27b", 74, 88, true, true)),
             // Z.ai: faixa free real (flash) e doc oficial diz que nao treina
             // com conteudo enviado pela API -> NO_TRAINING.
             ProviderId.ZAI, new Catalog(
@@ -79,10 +79,10 @@ public final class ProviderPoolFactory {
                     new Slot("", 70, 65, true, false)),
             ProviderId.OPENROUTER, new Catalog(
                     "https://openrouter.ai/api/v1", PrivacyClass.UNKNOWN, 128_000, 0,
-                    new Slot("openrouter/auto", 85, 60, false, false),
-                    new Slot("", 60, 85, false, false),
-                    new Slot("openrouter/auto", 88, 58, false, false),
-                    new Slot("", 75, 65, true, false)),
+                    new Slot("openrouter/free", 78, 60, false, true),
+                    new Slot("openrouter/free", 70, 75, false, true),
+                    new Slot("openrouter/free", 80, 58, false, true),
+                    new Slot("openrouter/free", 72, 60, true, true)),
             ProviderId.CLOUDFLARE, new Catalog(
                     "https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/v1",
                     PrivacyClass.NO_TRAINING, 32_768, 0,
