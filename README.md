@@ -450,3 +450,4 @@ $env:CREATINGJ_DB_PASSWORD="postgres"
   - **Política Determinística de Ferramentas (`ToolExecutionPolicyEngine`):** proteção contra escrita em scripts executáveis, wrappers de build (`mvnw`, `gradlew`), `Dockerfile` e pipelines CI/CD (`Jenkinsfile`, `.github/**`), bloqueio de execução inline de interpretadores (`python -c`, `node -e`, `-Dexec.`) e inspeção de `diffPreview` contra segredos e `ProcessBuilder`/`Runtime.exec`.
   - **Anti-SSRF & Ingestão Segura (`KnowledgeIngestionPolicy`):** validação estrita de URLs HTTPS externas, bloqueio de arquivos sensíveis e detecção de segredos antes da vetorização no `pgvector`.
 - **Observabilidade segura:** erros sanitizados em RFC 9457 (`application/problem+json`) sem stacktraces, `traceId` correlacionado nos logs e `/api-docs/**` desabilitado em `prod`.
+
