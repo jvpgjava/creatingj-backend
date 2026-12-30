@@ -9,11 +9,14 @@ import io.github.jvpgjava.creatingj.identity.application.port.out.UserStorePort;
 import io.github.jvpgjava.creatingj.inference.application.port.in.EnforceQuotaAndRecordUsageUseCase;
 import io.github.jvpgjava.creatingj.inference.application.port.in.GetAdminUsageOverviewUseCase;
 import io.github.jvpgjava.creatingj.inference.application.port.in.GetOwnUsageSummaryUseCase;
+import io.github.jvpgjava.creatingj.inference.application.port.in.ListConfiguredProvidersUseCase;
+import io.github.jvpgjava.creatingj.inference.application.port.in.TestProviderUseCase;
 import io.github.jvpgjava.creatingj.inference.application.port.in.UpdateUserQuotaUseCase;
 import io.github.jvpgjava.creatingj.inference.adapter.out.provider.HarnessModelGatewayAdapter;
 import io.github.jvpgjava.creatingj.inference.application.port.out.ConcurrencyLimitPort;
 import io.github.jvpgjava.creatingj.inference.application.port.out.InferenceMetricsPort;
 import io.github.jvpgjava.creatingj.inference.application.port.out.ModelGatewayPort;
+import io.github.jvpgjava.creatingj.inference.application.port.out.ProviderPoolPort;
 import io.github.jvpgjava.creatingj.inference.application.port.out.ProviderQuotaLedgerPort;
 import io.github.jvpgjava.creatingj.inference.domain.ProviderCircuitBreaker;
 import io.github.jvpgjava.creatingj.inference.application.port.out.UsageRecordStorePort;
@@ -21,6 +24,8 @@ import io.github.jvpgjava.creatingj.inference.application.port.out.UserQuotaStor
 import io.github.jvpgjava.creatingj.inference.application.usecase.EnforceQuotaAndRecordUsageInteractor;
 import io.github.jvpgjava.creatingj.inference.application.usecase.GetAdminUsageOverviewInteractor;
 import io.github.jvpgjava.creatingj.inference.application.usecase.GetOwnUsageSummaryInteractor;
+import io.github.jvpgjava.creatingj.inference.application.usecase.ListConfiguredProvidersInteractor;
+import io.github.jvpgjava.creatingj.inference.application.usecase.TestProviderInteractor;
 import io.github.jvpgjava.creatingj.inference.application.usecase.UpdateUserQuotaInteractor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -38,7 +43,7 @@ public class InferenceBeansConfig {
      * opcional, funciona so com o TryStac de sempre.
      */
     @Bean
-    public ModelGatewayPort modelGatewayPort(
+    public HarnessModelGatewayAdapter modelGatewayPort(
             AiProviderProperties aiProperties,
             ProviderPoolProperties poolProperties,
             ProviderQuotaLedgerPort quotaLedger,
@@ -98,6 +103,22 @@ public class InferenceBeansConfig {
     }
 
     @Bean
+    public ListConfiguredProvidersUseCase listConfiguredProvidersUseCase(
+            UserStorePort userStore,
+            ProviderPoolPort providerPool
+    ) {
+        return new ListConfiguredProvidersInteractor(userStore, providerPool);
+    }
+
+    @Bean
+    public TestProviderUseCase testProviderUseCase(
+            UserStorePort userStore,
+            ProviderPoolPort providerPool
+    ) {
+        return new TestProviderInteractor(userStore, providerPool);
+    }
+
+    @Bean
     public UpdateUserQuotaUseCase updateUserQuotaUseCase(
             UserStorePort userStore,
             UserQuotaStorePort quotaStore,
@@ -107,3 +128,4 @@ public class InferenceBeansConfig {
         return new UpdateUserQuotaInteractor(userStore, quotaStore, auditPort, clockPort);
     }
 }
+

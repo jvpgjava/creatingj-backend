@@ -21,7 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("prod")
 @Import(TestInMemoryStoresConfig.class)
 @TestPropertySource(properties = {
-        "creatingj.provider.ai.api-key=prod-test-placeholder-only",
+        "creatingj.provider.ai.api-key=test-key-for-prod-profile",
         "creatingj.persistence.jdbc.enabled=false",
         "spring.autoconfigure.exclude="
                 + "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration,"

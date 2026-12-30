@@ -217,7 +217,7 @@ só entra no pool quando a chave dele existe no env do servidor.
 | **DeepSeek** | `DEEPSEEK_API_KEY` | `deepseek-chat`, `deepseek-reasoner` | Pode treinar |
 | **Gemini** | `GEMINI_API_KEY` | `gemini-2.5-flash` (free, visão), `gemini-2.5-pro` (visão) | Pode treinar (faixa free) |
 | **Groq** | `GROQ_API_KEY` | `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`, Llama 4 Scout (visão) | Não treina |
-| **Z.ai** | `ZAI_API_KEY` (ou `Z_AI_API_KEY`) | `glm-4.5`, `glm-4.5-flash` (free), `glm-4.6`, `glm-4.5v` (visão) | Desconhecida |
+| **Z.ai** | `ZAI_API_KEY` (ou `Z_AI_API_KEY`) | `glm-4.7-flash` (free, chat/qualidade), `glm-4.5-flash` (free, rápido), `glm-4.6v-flash` (free, visão) | Não treina (doc Z.ai: sem treino em conteúdo de API) |
 | **Kilo** | `KILO_API_KEY` + `KILO_MODEL` | Sem padrão: defina `KILO_MODEL` | Desconhecida |
 | **OpenRouter** | `OPENROUTER_API_KEY` | `openrouter/auto` | Desconhecida |
 | **Cloudflare Workers AI** | `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` | Llama 3.3 70B, Llama 3.1 8B, Llama 3.2 Vision | Não treina |
@@ -233,6 +233,15 @@ Para o TryStac, os limites/contexto são `CRJ_CONTEXT_TOKENS`,
 Modelos padrão mudam com o tempo nos provedores: confira e sobrescreva por env
 quando necessário. `OPENROUTER_HTTP_REFERER` é opcional (header de atribuição).
 
+Placeholder de template no env (`__COLE_AQUI__` e afins) conta como **sem
+chave**: o provedor simplesmente não entra no pool. Para conferir quem está
+configurado e testar um provedor isolado (só ADMIN, sem devolver chave nem
+corpo do provedor): `GET /api/v1/admin/providers` lista provedor, modelos e
+privacidade; `POST /api/v1/admin/providers/{providerId}/test` faz uma chamada
+mínima só naquele provedor (modelo de chat padrão, sem fallback) e retorna
+`provider`, `model`, `status` (`OK`/`ERROR`), `latencyMs` e `errorKind`
+tipado. Provedor desconhecido ou sem chave responde `404`.
+
 Como o roteamento decide:
 
 - **Preferência por mensagem** (`routingPreference` no envio, síncrono e
@@ -240,7 +249,7 @@ Como o roteamento decide:
   (Privado). No Auto pesam intenção de engenharia, modo (EDU/Arquiteto) e
   dificuldade estimada da tarefa.
 - **Privado e projeto sensível:** só provedores registrados como "não treina
-  com os dados" (hoje Groq e Cloudflare). Privacidade desconhecida conta como
+  com os dados" (hoje Groq, Z.ai e Cloudflare). Privacidade desconhecida conta como
   "pode treinar": na dúvida, não envia. Projeto nasce sensível com
   `"sensitive": true` no `POST /api/v1/projects`. Sem provedor compatível
   configurado, a chamada falha com mensagem clara em vez de vazar para outro.
