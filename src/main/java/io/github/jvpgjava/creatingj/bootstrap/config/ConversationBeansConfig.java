@@ -28,6 +28,7 @@ import io.github.jvpgjava.creatingj.inference.application.port.out.ModelGatewayP
 import io.github.jvpgjava.creatingj.knowledge.application.port.in.SearchProjectKnowledgeUseCase;
 import io.github.jvpgjava.creatingj.memory.application.port.in.LoadUserMemoryContextUseCase;
 import io.github.jvpgjava.creatingj.project.application.port.in.LoadProjectRulesContextUseCase;
+import io.github.jvpgjava.creatingj.project.application.port.in.LoadProjectSensitivityUseCase;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -91,12 +92,14 @@ public class ConversationBeansConfig {
             OfficialDocsGroundingPort officialDocsGrounding,
             GuardrailJudgePort guardrailJudge,
             AiProviderProperties providerProperties,
+            LoadProjectSensitivityUseCase projectSensitivity,
             @Value("${creatingj.provider.ai.default-max-tokens:4096}") int defaultMaxTokens
     ) {
         return new SendMessageInteractor(
                 conversationStore, messageStore, generationStore, modelGateway, quotaUsage,
                 auditPort, clockPort, defaultMaxTokens, userMemories, searchKnowledge, projectRules,
-                officialDocsGrounding, guardrailJudge, providerProperties.visionModel());
+                officialDocsGrounding, guardrailJudge, providerProperties.visionModel(),
+                projectSensitivity, providerProperties.chatModel());
     }
 
     @Bean
@@ -114,12 +117,14 @@ public class ConversationBeansConfig {
             LoadProjectRulesContextUseCase projectRules,
             OfficialDocsGroundingPort officialDocsGrounding,
             AiProviderProperties providerProperties,
+            LoadProjectSensitivityUseCase projectSensitivity,
             @Value("${creatingj.provider.ai.default-max-tokens:4096}") int defaultMaxTokens
     ) {
         return new StreamMessageGenerationInteractor(
                 conversationStore, messageStore, generationStore, activeRegistry, modelGateway, quotaUsage,
                 auditPort, clockPort, defaultMaxTokens, userMemories, searchKnowledge, projectRules,
-                officialDocsGrounding, providerProperties.visionModel());
+                officialDocsGrounding, providerProperties.visionModel(),
+                projectSensitivity, providerProperties.chatModel());
     }
 
     @Bean

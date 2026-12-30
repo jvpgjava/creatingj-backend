@@ -14,6 +14,7 @@ public record Project(
         String name,
         String slug,
         String description,
+        boolean sensitive,
         Instant createdAt,
         Instant updatedAt
 ) {
@@ -49,6 +50,19 @@ public record Project(
         description = normalizedDescription;
     }
 
+    /** Construtor compativel: projeto nao sensivel. */
+    public Project(
+            ProjectId id,
+            UserId ownerUserId,
+            String name,
+            String slug,
+            String description,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
+        this(id, ownerUserId, name, slug, description, false, createdAt, updatedAt);
+    }
+
     public static Project create(
             ProjectId id,
             UserId ownerUserId,
@@ -57,8 +71,24 @@ public record Project(
             String description,
             Instant now
     ) {
+        return create(id, ownerUserId, name, rawSlug, description, false, now);
+    }
+
+    /**
+     * Projeto sensivel: o harness so envia o conteudo dele para provedores
+     * que nao treinam com os dados (equivalente a preferencia Privado).
+     */
+    public static Project create(
+            ProjectId id,
+            UserId ownerUserId,
+            String name,
+            String rawSlug,
+            String description,
+            boolean sensitive,
+            Instant now
+    ) {
         String effectiveSlug = (rawSlug == null || rawSlug.isBlank()) ? deriveSlug(name) : rawSlug;
-        return new Project(id, ownerUserId, name, effectiveSlug, description, now, now);
+        return new Project(id, ownerUserId, name, effectiveSlug, description, sensitive, now, now);
     }
 
     public boolean isOwnedBy(UserId candidateUserId) {

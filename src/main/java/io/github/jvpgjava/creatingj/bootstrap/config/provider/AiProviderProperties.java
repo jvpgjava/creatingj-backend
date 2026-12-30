@@ -78,12 +78,17 @@ public final class AiProviderProperties {
         if (requireApiKey && apiKey.isBlank()) {
             throw new IllegalStateException("CRJ_API_KEY obrigatoria no perfil atual.");
         }
-        if (baseUrl == null || baseUrl.isBlank()) {
-            throw new IllegalStateException("CRJ_API_BASE_URL obrigatoria.");
+        validateProviderUrl(baseUrl, strictUrlValidation);
+    }
+
+    /** Mesma politica de URL para qualquer provedor do pool (anti-SSRF). */
+    public static void validateProviderUrl(String url, boolean strictUrlValidation) {
+        if (url == null || url.isBlank()) {
+            throw new IllegalStateException("URL do provedor de IA obrigatoria.");
         }
         URI uri;
         try {
-            uri = URI.create(baseUrl.trim());
+            uri = URI.create(url.trim());
         } catch (IllegalArgumentException ex) {
             throw new IllegalStateException("URL do provedor de IA invalida.", ex);
         }

@@ -15,6 +15,9 @@ public record ProjectResponse(
         @Schema(description = "Descricao do projeto",
                 example = "API hexagonal Java 25 com Spring Boot 4, pgvector e orquestracao de agentes")
         String description,
+        @Schema(description = "Projeto sensivel (so provedores que nao treinam com os dados)",
+                example = "false")
+        boolean sensitive,
         @Schema(description = "Data de criacao em UTC", example = "2026-11-22T14:30:00Z")
         Instant createdAt,
         @Schema(description = "Data da ultima atualizacao em UTC", example = "2026-11-22T15:00:00Z")

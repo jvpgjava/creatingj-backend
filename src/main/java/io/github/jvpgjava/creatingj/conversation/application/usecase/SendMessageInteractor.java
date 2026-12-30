@@ -35,6 +35,7 @@ import io.github.jvpgjava.creatingj.inference.domain.UsageSource;
 import io.github.jvpgjava.creatingj.knowledge.application.port.in.SearchProjectKnowledgeUseCase;
 import io.github.jvpgjava.creatingj.memory.application.port.in.LoadUserMemoryContextUseCase;
 import io.github.jvpgjava.creatingj.project.application.port.in.LoadProjectRulesContextUseCase;
+import io.github.jvpgjava.creatingj.project.application.port.in.LoadProjectSensitivityUseCase;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -58,6 +59,8 @@ public final class SendMessageInteractor implements SendMessageUseCase {
     private final OfficialDocsGroundingPort officialDocsGrounding;
     private final GuardrailJudgePort guardrailJudge;
     private final String visionModel;
+    private final LoadProjectSensitivityUseCase projectSensitivity;
+    private final String defaultChatModel;
 
     public SendMessageInteractor(
             ConversationStorePort conversationStore,
@@ -219,6 +222,30 @@ public final class SendMessageInteractor implements SendMessageUseCase {
             GuardrailJudgePort guardrailJudge,
             String visionModel
     ) {
+        this(conversationStore, messageStore, generationStore, modelGateway, quotaUsage, auditPort,
+                clock, defaultMaxTokens, userMemories, searchKnowledge, projectRules,
+                officialDocsGrounding, guardrailJudge, visionModel,
+                LoadProjectSensitivityUseCase.NOOP, null);
+    }
+
+    public SendMessageInteractor(
+            ConversationStorePort conversationStore,
+            MessageStorePort messageStore,
+            GenerationStorePort generationStore,
+            ModelGatewayPort modelGateway,
+            EnforceQuotaAndRecordUsageUseCase quotaUsage,
+            AuditPort auditPort,
+            ClockPort clock,
+            int defaultMaxTokens,
+            LoadUserMemoryContextUseCase userMemories,
+            SearchProjectKnowledgeUseCase searchKnowledge,
+            LoadProjectRulesContextUseCase projectRules,
+            OfficialDocsGroundingPort officialDocsGrounding,
+            GuardrailJudgePort guardrailJudge,
+            String visionModel,
+            LoadProjectSensitivityUseCase projectSensitivity,
+            String defaultChatModel
+    ) {
         this.conversationStore = conversationStore;
         this.messageStore = messageStore;
         this.generationStore = generationStore;
@@ -235,6 +262,9 @@ public final class SendMessageInteractor implements SendMessageUseCase {
                 : officialDocsGrounding;
         this.guardrailJudge = guardrailJudge == null ? GuardrailJudgePort.NOOP : guardrailJudge;
         this.visionModel = ImageMessageSupport.resolveVisionModel(visionModel);
+        this.projectSensitivity = projectSensitivity == null
+                ? LoadProjectSensitivityUseCase.NOOP : projectSensitivity;
+        this.defaultChatModel = defaultChatModel;
     }
 
     @Override
@@ -269,6 +299,7 @@ public final class SendMessageInteractor implements SendMessageUseCase {
         PromptSecurityGuard.GuardVerdict inputVerdict = PromptSecurityGuard.inspectInput(command.content());
         int promptChars = command.content() == null ? 0 : command.content().length();
         TokenUsage reportedUsage = TokenUsage.empty();
+        String actualModelId = effectiveModelId;
         int completionChars = 0;
         UsageOutcome outcome = UsageOutcome.FAILED;
         try {
@@ -332,14 +363,29 @@ public final class SendMessageInteractor implements SendMessageUseCase {
             );
             List<PromptMessage> promptMessages = assembled.messages();
             promptChars = promptMessages.stream().mapToInt(m -> m.content().length()).sum();
+            boolean sensitiveProject = projectSensitivity.isSensitive(
+                    command.actorUserId(), command.projectId());
             GenerationRequest request = new GenerationRequest(
                     effectiveModelId,
                     promptMessages,
                     defaultMaxTokens,
-                    assembled.routeProfile().recommendedTemperature()
+                    assembled.routeProfile().recommendedTemperature(),
+                    ChatRoutingHints.build(
+                            command.routingPreference(),
+                            command.assistantMode(),
+                            assembled.routeProfile().intent(),
+                            promptChars,
+                            !command.attachments().isEmpty(),
+                            sensitiveProject,
+                            conversation.modelId(),
+                            defaultChatModel,
+                            visionModel)
             );
 
             ModelCompletionResult completion = modelGateway.complete(request);
+            if (completion.modelId() != null && !completion.modelId().isBlank()) {
+                actualModelId = completion.modelId();
+            }
             Instant finishedAt = clock.now();
             OutputSecurityGuard.SanitizedOutput sanitized =
                     OutputSecurityGuard.inspectAndSanitize(completion.content(), true);
@@ -351,7 +397,8 @@ public final class SendMessageInteractor implements SendMessageUseCase {
                         command.content(),
                         assistantContent,
                         projectCtx.rulesContext(),
-                        !officialDocs.isBlank()
+                        !officialDocs.isBlank(),
+                        sensitiveProject
                 );
                 if (judgeVerdict.violation()) {
                     combinedFlags.add("judge_violation:" + judgeVerdict.reason());
@@ -385,8 +432,9 @@ public final class SendMessageInteractor implements SendMessageUseCase {
                     finishedAt
             ));
 
-            Generation completed = generationStore.save(
-                    generation.complete(assistantMessage.id(), completion.usage(), finishedAt));
+            Generation completed = generationStore.save(generation.complete(
+                    assistantMessage.id(), completion.usage(),
+                    actualModelId, completion.providerId(), finishedAt));
             conversationStore.save(conversation.touch(finishedAt));
             List<String> followUps = new ArrayList<>(FollowUpSuggestionEngine.suggestFollowUps(
                     command.content(),
@@ -422,7 +470,7 @@ public final class SendMessageInteractor implements SendMessageUseCase {
                     command.actorUserId(),
                     conversation.id().value(),
                     generation.id(),
-                    effectiveModelId,
+                    actualModelId,
                     UsageSource.CHAT_SYNC,
                     reportedUsage,
                     promptChars,

@@ -2985,6 +2985,11 @@ components:
             \ de agentes"
           maxLength: 500
           minLength: 0
+        sensitive:
+          type: boolean
+          description: "Projeto sensivel: o harness so envia o conteudo dele para\
+            \ provedores que nao treinam com os dados (equivalente a preferencia Privado)"
+          example: false
       required:
       - name
     ProjectResponse:
@@ -3008,6 +3013,10 @@ components:
           description: Descricao do projeto
           example: "API hexagonal Java 25 com Spring Boot 4, pgvector e orquestracao\
             \ de agentes"
+        sensitive:
+          type: boolean
+          description: Projeto sensivel (so provedores que nao treinam com os dados)
+          example: false
         createdAt:
           type: string
           format: date-time
@@ -3717,6 +3726,14 @@ components:
             \ Com imagem, a resposta vem do modelo de visao configurado."
           items:
             $ref: "#/components/schemas/ImageAttachmentRequest"
+        routingPreference:
+          type: string
+          description: "Preferencia de roteamento do harness: AUTO, FAST (Rapido),\
+            \ QUALITY (Qualidade) ou PRIVATE (Privado, so provedores que nao treinam\
+            \ com os dados). Omitido = AUTO."
+          example: AUTO
+          maxLength: 32
+          minLength: 0
       required:
       - content
     GenerationSummaryResponse:
@@ -3729,8 +3746,14 @@ components:
           example: 550e8400-e29b-41d4-a716-446655440021
         modelId:
           type: string
-          description: Modelo utilizado
+          description: Modelo que realmente respondeu (apos roteamento/fallback)
           example: z-ai/glm-5.3-flash
+        providerId:
+          type:
+          - string
+          - "null"
+          description: Provedor que realmente respondeu (slug do pool)
+          example: trystac
         status:
           type: string
           description: "Estado da geracao (RUNNING, COMPLETED, CANCELLED, FAILED)"

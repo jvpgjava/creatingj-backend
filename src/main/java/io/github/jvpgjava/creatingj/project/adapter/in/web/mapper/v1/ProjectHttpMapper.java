@@ -17,7 +17,8 @@ public final class ProjectHttpMapper {
                 actorUserId,
                 request.name(),
                 request.slug(),
-                request.description()
+                request.description(),
+                Boolean.TRUE.equals(request.sensitive())
         );
     }
 
@@ -27,6 +28,7 @@ public final class ProjectHttpMapper {
                 project.name(),
                 project.slug(),
                 project.description(),
+                project.sensitive(),
                 project.createdAt(),
                 project.updatedAt()
         );

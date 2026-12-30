@@ -7,6 +7,7 @@ import io.github.jvpgjava.creatingj.project.application.port.in.CreateProjectUse
 import io.github.jvpgjava.creatingj.project.application.port.in.DeleteProjectUseCase;
 import io.github.jvpgjava.creatingj.project.application.port.in.GetProjectUseCase;
 import io.github.jvpgjava.creatingj.project.application.port.in.ListAuthorizedProjectsUseCase;
+import io.github.jvpgjava.creatingj.project.application.port.in.LoadProjectSensitivityUseCase;
 import io.github.jvpgjava.creatingj.project.application.port.in.ManageProjectRulesUseCase;
 import io.github.jvpgjava.creatingj.project.application.port.out.ProjectKnowledgeCleanupPort;
 import io.github.jvpgjava.creatingj.project.application.port.out.ProjectRuleStorePort;
@@ -15,6 +16,7 @@ import io.github.jvpgjava.creatingj.project.application.usecase.CreateProjectInt
 import io.github.jvpgjava.creatingj.project.application.usecase.DeleteProjectInteractor;
 import io.github.jvpgjava.creatingj.project.application.usecase.GetProjectInteractor;
 import io.github.jvpgjava.creatingj.project.application.usecase.ListAuthorizedProjectsInteractor;
+import io.github.jvpgjava.creatingj.project.application.usecase.LoadProjectSensitivityInteractor;
 import io.github.jvpgjava.creatingj.project.application.usecase.ManageProjectRulesInteractor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -58,6 +60,11 @@ public class ProjectBeansConfig {
             ClockPort clock
     ) {
         return new ManageProjectRulesInteractor(projectStore, ruleStore, clock);
+    }
+
+    @Bean
+    public LoadProjectSensitivityUseCase loadProjectSensitivityUseCase(ProjectStorePort projectStore) {
+        return new LoadProjectSensitivityInteractor(projectStore);
     }
 
     @Bean

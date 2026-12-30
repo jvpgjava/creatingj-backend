@@ -38,6 +38,7 @@ public final class CreateProjectInteractor implements CreateProjectUseCase {
                 command.name(),
                 command.slug(),
                 command.description(),
+                command.sensitive(),
                 now
         );
         if (projectStore.findByOwnerAndSlug(command.actorUserId(), project.slug()).isPresent()) {
