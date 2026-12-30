@@ -17,6 +17,14 @@ public record CreateProjectRequest(
         @Schema(description = "Descricao resumida do escopo do projeto",
                 example = "API hexagonal Java 25 com Spring Boot 4, pgvector e orquestracao de agentes")
         @Size(max = 500, message = "Descricao deve ter no maximo 500 caracteres")
-        String description
+        String description,
+        @Schema(description = "Projeto sensivel: o harness so envia o conteudo dele para provedores "
+                + "que nao treinam com os dados (equivalente a preferencia Privado)",
+                example = "false")
+        Boolean sensitive
 ) {
+
+    public CreateProjectRequest(String name, String slug, String description) {
+        this(name, slug, description, null);
+    }
 }

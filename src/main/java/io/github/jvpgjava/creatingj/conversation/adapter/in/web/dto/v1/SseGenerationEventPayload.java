@@ -24,6 +24,12 @@ public record SseGenerationEventPayload(
         @Schema(description = "Codigo de erro em caso de falha", nullable = true)
         String errorCode,
         @Schema(description = "Mensagem de erro legivel em caso de falha", nullable = true)
-        String errorMessage
+        String errorMessage,
+        @Schema(description = "Modelo que realmente respondeu (preenchido em COMPLETED)",
+                example = "z-ai/glm-5.3-flash", nullable = true)
+        String modelId,
+        @Schema(description = "Provedor que realmente respondeu (preenchido em COMPLETED)",
+                example = "trystac", nullable = true)
+        String providerId
 ) {
 }

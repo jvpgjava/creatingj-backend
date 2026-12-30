@@ -15,6 +15,7 @@ public record Generation(
         UUID userMessageId,
         UUID assistantMessageId,
         String modelId,
+        String providerId,
         GenerationStatus status,
         Integer promptTokens,
         Integer completionTokens,
@@ -42,24 +43,39 @@ public record Generation(
             String modelId,
             Instant now
     ) {
-        return new Generation(id, conversationId, ownerUserId, userMessageId, null, modelId,
+        return new Generation(id, conversationId, ownerUserId, userMessageId, null, modelId, null,
                 GenerationStatus.STREAMING, null, null, null, null, now, null);
     }
 
     public Generation complete(UUID newAssistantMessageId, TokenUsage usage, Instant now) {
+        return complete(newAssistantMessageId, usage, modelId, providerId, now);
+    }
+
+    /** Conclui registrando modelo e provedor que realmente responderam. */
+    public Generation complete(
+            UUID newAssistantMessageId,
+            TokenUsage usage,
+            String actualModelId,
+            String actualProviderId,
+            Instant now
+    ) {
         TokenUsage resolved = usage == null ? TokenUsage.empty() : usage;
-        return new Generation(id, conversationId, ownerUserId, userMessageId, newAssistantMessageId, modelId,
+        String resolvedModel = actualModelId == null || actualModelId.isBlank() ? modelId : actualModelId;
+        return new Generation(id, conversationId, ownerUserId, userMessageId, newAssistantMessageId,
+                resolvedModel, actualProviderId,
                 GenerationStatus.COMPLETED, resolved.promptTokens(), resolved.completionTokens(),
                 resolved.totalTokens(), null, createdAt, now);
     }
 
     public Generation cancel(UUID partialAssistantMessageId, Instant now) {
-        return new Generation(id, conversationId, ownerUserId, userMessageId, partialAssistantMessageId, modelId,
+        return new Generation(id, conversationId, ownerUserId, userMessageId, partialAssistantMessageId,
+                modelId, providerId,
                 GenerationStatus.CANCELLED, promptTokens, completionTokens, totalTokens, null, createdAt, now);
     }
 
     public Generation fail(String newErrorCode, Instant now) {
-        return new Generation(id, conversationId, ownerUserId, userMessageId, assistantMessageId, modelId,
+        return new Generation(id, conversationId, ownerUserId, userMessageId, assistantMessageId,
+                modelId, providerId,
                 GenerationStatus.FAILED, promptTokens, completionTokens, totalTokens, newErrorCode, createdAt, now);
     }
 

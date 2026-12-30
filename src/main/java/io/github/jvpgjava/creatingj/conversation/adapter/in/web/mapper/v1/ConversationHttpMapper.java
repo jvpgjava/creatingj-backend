@@ -28,6 +28,7 @@ import io.github.jvpgjava.creatingj.conversation.domain.Generation;
 import io.github.jvpgjava.creatingj.conversation.domain.GenerationStreamEvent;
 import io.github.jvpgjava.creatingj.conversation.domain.ImageAttachment;
 import io.github.jvpgjava.creatingj.identity.domain.UserId;
+import io.github.jvpgjava.creatingj.inference.domain.RoutingPreference;
 import io.github.jvpgjava.creatingj.project.domain.ProjectId;
 import org.springframework.stereotype.Component;
 
@@ -59,7 +60,8 @@ public final class ConversationHttpMapper {
                 request.content(),
                 projectId,
                 AssistantMode.parseOrDefault(request.assistantMode()),
-                toAttachments(request)
+                toAttachments(request),
+                RoutingPreference.parseOrDefault(request.routingPreference())
         );
     }
 
@@ -77,7 +79,8 @@ public final class ConversationHttpMapper {
                 request.content(),
                 projectId,
                 AssistantMode.parseOrDefault(request.assistantMode()),
-                toAttachments(request)
+                toAttachments(request),
+                RoutingPreference.parseOrDefault(request.routingPreference())
         );
     }
 
@@ -144,6 +147,7 @@ public final class ConversationHttpMapper {
         return new GenerationSummaryResponse(
                 generation.id().toString(),
                 generation.modelId(),
+                generation.providerId(),
                 generation.status().name(),
                 generation.promptTokens(),
                 generation.completionTokens(),
@@ -164,7 +168,9 @@ public final class ConversationHttpMapper {
                 event.completionTokens(),
                 event.totalTokens(),
                 event.errorCode(),
-                event.errorMessage()
+                event.errorMessage(),
+                event.modelId(),
+                event.providerId()
         );
     }
 

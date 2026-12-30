@@ -35,6 +35,7 @@ import io.github.jvpgjava.creatingj.inference.domain.UsageSource;
 import io.github.jvpgjava.creatingj.knowledge.application.port.in.SearchProjectKnowledgeUseCase;
 import io.github.jvpgjava.creatingj.memory.application.port.in.LoadUserMemoryContextUseCase;
 import io.github.jvpgjava.creatingj.project.application.port.in.LoadProjectRulesContextUseCase;
+import io.github.jvpgjava.creatingj.project.application.port.in.LoadProjectSensitivityUseCase;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -59,6 +60,8 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
     private final LoadProjectRulesContextUseCase projectRules;
     private final OfficialDocsGroundingPort officialDocsGrounding;
     private final String visionModel;
+    private final LoadProjectSensitivityUseCase projectSensitivity;
+    private final String defaultChatModel;
 
     public StreamMessageGenerationInteractor(
             ConversationStorePort conversationStore,
@@ -195,6 +198,30 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
             OfficialDocsGroundingPort officialDocsGrounding,
             String visionModel
     ) {
+        this(conversationStore, messageStore, generationStore, activeRegistry, modelGateway,
+                quotaUsage, auditPort, clock, defaultMaxTokens, userMemories, searchKnowledge,
+                projectRules, officialDocsGrounding, visionModel,
+                LoadProjectSensitivityUseCase.NOOP, null);
+    }
+
+    public StreamMessageGenerationInteractor(
+            ConversationStorePort conversationStore,
+            MessageStorePort messageStore,
+            GenerationStorePort generationStore,
+            ActiveGenerationRegistryPort activeRegistry,
+            ModelGatewayPort modelGateway,
+            EnforceQuotaAndRecordUsageUseCase quotaUsage,
+            AuditPort auditPort,
+            ClockPort clock,
+            int defaultMaxTokens,
+            LoadUserMemoryContextUseCase userMemories,
+            SearchProjectKnowledgeUseCase searchKnowledge,
+            LoadProjectRulesContextUseCase projectRules,
+            OfficialDocsGroundingPort officialDocsGrounding,
+            String visionModel,
+            LoadProjectSensitivityUseCase projectSensitivity,
+            String defaultChatModel
+    ) {
         this.conversationStore = conversationStore;
         this.messageStore = messageStore;
         this.generationStore = generationStore;
@@ -211,6 +238,9 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
                 ? OfficialDocsGroundingPort.NOOP
                 : officialDocsGrounding;
         this.visionModel = ImageMessageSupport.resolveVisionModel(visionModel);
+        this.projectSensitivity = projectSensitivity == null
+                ? LoadProjectSensitivityUseCase.NOOP : projectSensitivity;
+        this.defaultChatModel = defaultChatModel;
     }
 
     @Override
@@ -249,6 +279,7 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
         AtomicInteger eventSeq = new AtomicInteger(1);
         StringBuilder partial = new StringBuilder();
         TokenUsage reportedUsage = TokenUsage.empty();
+        String actualModelId = effectiveModelId;
         UsageOutcome outcome = UsageOutcome.FAILED;
         try {
             sink.accept(GenerationStreamEvent.started(generationId, eventSeq.getAndIncrement()));
@@ -310,11 +341,23 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
             );
             List<PromptMessage> promptMessages = assembled.messages();
             promptChars = promptMessages.stream().mapToInt(m -> m.content().length()).sum();
+            boolean sensitiveProject = projectSensitivity.isSensitive(
+                    command.actorUserId(), command.projectId());
             GenerationRequest request = new GenerationRequest(
                     effectiveModelId,
                     promptMessages,
                     defaultMaxTokens,
-                    assembled.routeProfile().recommendedTemperature()
+                    assembled.routeProfile().recommendedTemperature(),
+                    ChatRoutingHints.build(
+                            command.routingPreference(),
+                            command.assistantMode(),
+                            assembled.routeProfile().intent(),
+                            promptChars,
+                            !command.attachments().isEmpty(),
+                            sensitiveProject,
+                            conversation.modelId(),
+                            defaultChatModel,
+                            visionModel)
             );
 
             StreamingBlockOutputGuard blockGuard = new StreamingBlockOutputGuard();
@@ -358,6 +401,9 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
             }
 
             reportedUsage = result.usage();
+            if (result.modelId() != null && !result.modelId().isBlank()) {
+                actualModelId = result.modelId();
+            }
             outcome = UsageOutcome.COMPLETED;
 
             int assistantSeq = messageStore.nextSequenceNumber(conversation.id());
@@ -370,10 +416,13 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
                     finishedAt
             ));
 
-            generationStore.save(generation.complete(assistantMessage.id(), result.usage(), finishedAt));
+            generationStore.save(generation.complete(
+                    assistantMessage.id(), result.usage(),
+                    actualModelId, result.providerId(), finishedAt));
             conversationStore.save(conversation.touch(finishedAt));
             sink.accept(GenerationStreamEvent.completed(
-                    generationId, eventSeq.getAndIncrement(), assistantMessage.id(), result.usage()));
+                    generationId, eventSeq.getAndIncrement(), assistantMessage.id(), result.usage(),
+                    actualModelId, result.providerId()));
         } catch (ModelProviderException ex) {
             Instant endedAt = clock.now();
             if (ex.failureKind() == ProviderFailureKind.CANCELLED || activeRegistry.isCancelled(generationId)) {
@@ -403,7 +452,7 @@ public final class StreamMessageGenerationInteractor implements StreamMessageGen
                     command.actorUserId(),
                     conversation.id().value(),
                     generationId,
-                    effectiveModelId,
+                    actualModelId,
                     UsageSource.CHAT_STREAM,
                     reportedUsage,
                     promptChars,

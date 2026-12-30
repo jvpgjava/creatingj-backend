@@ -9,9 +9,6 @@ import io.github.jvpgjava.creatingj.inference.domain.ModelProviderException;
 import io.github.jvpgjava.creatingj.inference.domain.PromptMessage;
 import io.github.jvpgjava.creatingj.inference.domain.ProviderFailureKind;
 import io.github.jvpgjava.creatingj.inference.domain.TokenUsage;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -34,22 +31,46 @@ import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
-@Component
+/**
+ * Cliente de UM endpoint OpenAI-compatible do pool (TryStac, DeepSeek,
+ * Gemini, Groq, Z.ai, Kilo, OpenRouter, Cloudflare). Quem decide qual
+ * endpoint/modelo tentar, com fallback e circuit breaker, e o
+ * {@link HarnessModelGatewayAdapter}. A chave vem so do env do servidor
+ * e nunca e logada nem devolvida em erro.
+ */
 public final class OpenAiCompatibleModelGatewayAdapter implements ModelGatewayPort {
 
-    private final AiProviderProperties properties;
+    private final String providerSlug;
+    private final String baseUrl;
+    private final String apiKey;
+    private final Map<String, String> extraHeaders;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
     private final Duration requestTimeout;
 
-    @Autowired
     public OpenAiCompatibleModelGatewayAdapter(
             AiProviderProperties properties,
             ObjectMapper objectMapper,
-            @Value("${creatingj.provider.ai.connect-timeout:10s}") Duration connectTimeout,
-            @Value("${creatingj.provider.ai.request-timeout:60s}") Duration requestTimeout
+            Duration connectTimeout,
+            Duration requestTimeout
     ) {
-        this.properties = properties;
+        this("trystac", properties.baseUrl(), properties.apiKey(), Map.of(),
+                objectMapper, connectTimeout, requestTimeout);
+    }
+
+    public OpenAiCompatibleModelGatewayAdapter(
+            String providerSlug,
+            String baseUrl,
+            String apiKey,
+            Map<String, String> extraHeaders,
+            ObjectMapper objectMapper,
+            Duration connectTimeout,
+            Duration requestTimeout
+    ) {
+        this.providerSlug = providerSlug;
+        this.baseUrl = baseUrl == null ? "" : baseUrl.trim();
+        this.apiKey = apiKey == null ? "" : apiKey;
+        this.extraHeaders = extraHeaders == null ? Map.of() : Map.copyOf(extraHeaders);
         this.objectMapper = objectMapper;
         this.requestTimeout = requestTimeout;
         this.httpClient = HttpClient.newBuilder()
@@ -71,7 +92,7 @@ public final class OpenAiCompatibleModelGatewayAdapter implements ModelGatewayPo
             String finishReason = choice.path("finish_reason").asString("");
             String model = root.path("model").asString(request.modelId());
             TokenUsage usage = parseUsage(root.path("usage"));
-            return new ModelCompletionResult(content, model, finishReason, usage);
+            return new ModelCompletionResult(content, model, finishReason, usage, providerSlug);
         } catch (ModelProviderException ex) {
             throw ex;
         } catch (HttpTimeoutException ex) {
@@ -147,7 +168,7 @@ public final class OpenAiCompatibleModelGatewayAdapter implements ModelGatewayPo
             if (cancelled.getAsBoolean()) {
                 throw new ModelProviderException(ProviderFailureKind.CANCELLED, "Geracao cancelada.");
             }
-            return new ModelCompletionResult(assembled.toString(), resolvedModel, finishReason, usage);
+            return new ModelCompletionResult(assembled.toString(), resolvedModel, finishReason, usage, providerSlug);
         } catch (ModelProviderException ex) {
             throw ex;
         } catch (HttpTimeoutException ex) {
@@ -163,12 +184,13 @@ public final class OpenAiCompatibleModelGatewayAdapter implements ModelGatewayPo
 
     @Override
     public List<String> listAvailableModels() {
-        HttpRequest request = HttpRequest.newBuilder()
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(buildUri("/models"))
                 .timeout(requestTimeout)
-                .header("Authorization", "Bearer " + properties.apiKey())
-                .GET()
-                .build();
+                .header("Authorization", "Bearer " + apiKey)
+                .GET();
+        extraHeaders.forEach(builder::header);
+        HttpRequest request = builder.build();
         try {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             verifySuccessStatus(response.statusCode());
@@ -195,17 +217,18 @@ public final class OpenAiCompatibleModelGatewayAdapter implements ModelGatewayPo
     }
 
     private HttpRequest buildPostRequest(String path, String jsonBody) {
-        return HttpRequest.newBuilder()
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(buildUri(path))
                 .timeout(requestTimeout)
-                .header("Authorization", "Bearer " + properties.apiKey())
+                .header("Authorization", "Bearer " + apiKey)
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8))
-                .build();
+                .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8));
+        extraHeaders.forEach(builder::header);
+        return builder.build();
     }
 
     private URI buildUri(String suffix) {
-        String base = properties.baseUrl().trim();
+        String base = baseUrl.trim();
         while (base.endsWith("/")) {
             base = base.substring(0, base.length() - 1);
         }

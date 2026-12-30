@@ -197,6 +197,79 @@ O gateway de inferência (`OpenAiCompatibleModelGatewayAdapter`) é totalmente d
 
 ---
 
+
+## Harness de Provedores (pool opcional por env)
+
+O chat, o agente e o juiz de guardrail passam por um harness que roteia entre
+um pool de provedores OpenAI-compatible. **Sem nenhuma chave opcional, funciona
+só com o TryStac de sempre** (GLM de chat + Qwen de visão). Cada provedor extra
+só entra no pool quando a chave dele existe no env do servidor.
+
+> **Chaves só no servidor:** em produção as chaves vivem somente em
+> `/etc/creatingj/backend.env`. Não há tela admin para chaves, e nenhuma chave
+> vai para chat, repositório ou log (erros do provedor nunca ecoam a chave nem
+> o corpo da resposta). Para adicionar um provedor, edite o env no servidor e
+> reinicie o backend.
+
+| Provedor | Chave (env) | Modelos padrão do catálogo | Privacidade registrada |
+| :--- | :--- | :--- | :--- |
+| **TryStac** (base) | `CRJ_API_KEY` | `CRJ_CHAT_MODEL` (GLM), `CRJ_VISION_MODEL` (Qwen) | Desconhecida |
+| **DeepSeek** | `DEEPSEEK_API_KEY` | `deepseek-chat`, `deepseek-reasoner` | Pode treinar |
+| **Gemini** | `GEMINI_API_KEY` | `gemini-2.5-flash` (free, visão), `gemini-2.5-pro` (visão) | Pode treinar (faixa free) |
+| **Groq** | `GROQ_API_KEY` | `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`, Llama 4 Scout (visão) | Não treina |
+| **Z.ai** | `ZAI_API_KEY` (ou `Z_AI_API_KEY`) | `glm-4.5`, `glm-4.5-flash` (free), `glm-4.6`, `glm-4.5v` (visão) | Desconhecida |
+| **Kilo** | `KILO_API_KEY` + `KILO_MODEL` | Sem padrão: defina `KILO_MODEL` | Desconhecida |
+| **OpenRouter** | `OPENROUTER_API_KEY` | `openrouter/auto` | Desconhecida |
+| **Cloudflare Workers AI** | `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` | Llama 3.3 70B, Llama 3.1 8B, Llama 3.2 Vision | Não treina |
+
+Para cada provedor opcional valem os mesmos nomes com o prefixo dele
+(`DEEPSEEK_`, `GEMINI_`, `GROQ_`, `ZAI_`, `KILO_`, `OPENROUTER_`,
+`CLOUDFLARE_`): `_BASE_URL`, `_MODEL`, `_FAST_MODEL`, `_QUALITY_MODEL`,
+`_VISION_MODEL`, `_CONTEXT_TOKENS`, `_DAILY_REQUEST_LIMIT`,
+`_DAILY_TOKEN_LIMIT` e `_REQUESTS_PER_MINUTE`. Campo vazio usa o padrão do
+catálogo; modelo `none` desliga aquele slot; limite `0` é sem teto conhecido.
+Para o TryStac, os limites/contexto são `CRJ_CONTEXT_TOKENS`,
+`CRJ_DAILY_REQUEST_LIMIT`, `CRJ_DAILY_TOKEN_LIMIT` e `CRJ_REQUESTS_PER_MINUTE`.
+Modelos padrão mudam com o tempo nos provedores: confira e sobrescreva por env
+quando necessário. `OPENROUTER_HTTP_REFERER` é opcional (header de atribuição).
+
+Como o roteamento decide:
+
+- **Preferência por mensagem** (`routingPreference` no envio, síncrono e
+  stream): `AUTO`, `FAST` (Rápido), `QUALITY` (Qualidade) ou `PRIVATE`
+  (Privado). No Auto pesam intenção de engenharia, modo (EDU/Arquiteto) e
+  dificuldade estimada da tarefa.
+- **Privado e projeto sensível:** só provedores registrados como "não treina
+  com os dados" (hoje Groq e Cloudflare). Privacidade desconhecida conta como
+  "pode treinar": na dúvida, não envia. Projeto nasce sensível com
+  `"sensitive": true` no `POST /api/v1/projects`. Sem provedor compatível
+  configurado, a chamada falha com mensagem clara em vez de vazar para outro.
+- **Visão:** mensagem com imagem só vai para modelo com visão registrada.
+- **Fallback:** se o candidato falha (rate limit, timeout, indisponível,
+  autenticação, resposta inválida), tenta o próximo da fila — **somente antes
+  do primeiro token** no streaming; depois que texto já foi emitido, o erro
+  sobe sem trocar de modelo. Cancelamento nunca faz fallback.
+- **Circuit breaker:** 3 falhas seguidas de um modelo abrem o circuito por
+  60s (`CREATINGJ_HARNESS_CIRCUIT_FAILURE_THRESHOLD` /
+  `CREATINGJ_HARNESS_CIRCUIT_COOLDOWN`), com uma chamada de prova depois.
+- **Ledger de cota durável:** cada tentativa e desfecho soma em
+  `provider_quota_ledger` (provedor+modelo+dia UTC, migration `V14`), sem
+  conteúdo de prompt. O roteador pula quem bateu no teto diário configurado e
+  desprioriza quem está perto dele. Se o ledger estiver indisponível, o chat
+  continua (fail-open) e a cota volta a valer quando ele responder.
+- **Orçamento de contexto por provedor:** o prompt é estimado e cortado do
+  meio (nunca o system nem a mensagem atual) para caber na janela do
+  candidato, reservando a saída; candidato onde nem o essencial cabe é pulado.
+- **Juiz de guardrail:** nunca roda no TryStac e só em faixa gratuita de outro
+  provedor (modelo `:free` conta como free). Sem candidato assim, o juiz fica
+  desligado (fail-open, a camada determinística continua valendo). O modelo
+  dedicado opcional é `CREATINGJ_AI_GUARDRAIL_JUDGE_MODEL`.
+- **Modelo usado na API:** a geração concluída devolve `modelId` e
+  `providerId` de quem realmente respondeu (histórico, resposta síncrona e
+  evento SSE `COMPLETED`).
+
+---
+
 ## Troca de Embeddings pelo `.env`
 
 A coluna `knowledge_chunks.embedding` usa dimensão dinâmica (`V10__dynamic_embedding_dimensions.sql`) com **índices HNSW parciais prontos para `384`, `768`, `1024` e `1536` dimensões** (aceitando de `16` até `4096`). É possível trocar provedor, modelo e dimensão apenas editando o `.env`:
@@ -285,6 +358,11 @@ CREATINGJ_KNOWLEDGE_EMBEDDING_STRICT_URL_VALIDATION=false
 | `CRJ_API_KEY` | Em `prod` | — | Chave de API do provedor de IA |
 | `CRJ_CHAT_MODEL` | Não | Configurável | Modelo padrão de chat e planejamento de agente |
 | `CRJ_VISION_MODEL` | Não | `qwen/qwen3.5-9b` | Modelo multimodal usado somente quando a mensagem traz imagem em `attachments` (máx. 4, 5 MiB cada, png/jpeg/webp/gif conferidos pelos bytes; o base64 não é persistido, só a nota `[imagem: nome]` no histórico) |
+| `DEEPSEEK_API_KEY` / `GEMINI_API_KEY` / `GROQ_API_KEY` / `ZAI_API_KEY` / `KILO_API_KEY` / `OPENROUTER_API_KEY` / `CLOUDFLARE_API_TOKEN` | Não | — | Chaves opcionais do pool do harness, **somente no env do servidor** (`/etc/creatingj/backend.env` em produção; sem tela admin, sem log). Provedor sem chave não entra no pool |
+| `CLOUDFLARE_ACCOUNT_ID` | Com Cloudflare | — | Conta do Workers AI (monta a URL do endpoint) |
+| `<PREFIXO>_MODEL` / `_FAST_MODEL` / `_QUALITY_MODEL` / `_VISION_MODEL` / `_BASE_URL` | Não | Catálogo | Sobrescreve modelo/URL de um provedor do pool (`DEEPSEEK_`, `GEMINI_`, `GROQ_`, `ZAI_`, `KILO_`, `OPENROUTER_`, `CLOUDFLARE_`); `none` desliga o slot; Kilo exige `KILO_MODEL` |
+| `<PREFIXO>_CONTEXT_TOKENS` / `_DAILY_REQUEST_LIMIT` / `_DAILY_TOKEN_LIMIT` / `_REQUESTS_PER_MINUTE` | Não | Catálogo/`0` | Contexto e tetos conhecidos do provedor para roteamento/ledger (`CRJ_*` vale para o TryStac); `0` = sem teto configurado |
+| `CREATINGJ_HARNESS_CIRCUIT_FAILURE_THRESHOLD` / `CREATINGJ_HARNESS_CIRCUIT_COOLDOWN` | Não | `3` / `60s` | Circuit breaker por modelo do harness |
 | `CRJ_EMBEDDING_PROVIDER` | Não | `local-hash` (`onnx-local` em `prod`) | Provedor de embeddings: `onnx-local`, `openai-compatible` ou `local-hash` |
 | `CRJ_EMBEDDING_DIMENSIONS` | Não | `768` | Dimensão dos vetores (`16` a `4096`; HNSW otimizado para `384`, `768`, `1024`, `1536`) |
 | `CRJ_EMBEDDING_BASE_URL` | Não | `CRJ_API_BASE_URL` | URL base do endpoint `/embeddings` quando `openai-compatible` |

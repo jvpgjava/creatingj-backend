@@ -8,8 +8,12 @@ import java.time.Instant;
 public record GenerationSummaryResponse(
         @Schema(description = "Identificador da geracao", example = "550e8400-e29b-41d4-a716-446655440021")
         String id,
-        @Schema(description = "Modelo utilizado", example = "z-ai/glm-5.3-flash")
+        @Schema(description = "Modelo que realmente respondeu (apos roteamento/fallback)",
+                example = "z-ai/glm-5.3-flash")
         String modelId,
+        @Schema(description = "Provedor que realmente respondeu (slug do pool)", example = "trystac",
+                nullable = true)
+        String providerId,
         @Schema(description = "Estado da geracao (RUNNING, COMPLETED, CANCELLED, FAILED)", example = "COMPLETED")
         String status,
         @Schema(description = "Tokens consumidos no prompt", example = "120")

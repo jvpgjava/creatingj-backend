@@ -24,7 +24,7 @@ public class JdbcGenerationStoreAdapter implements GenerationStorePort {
 
     private static final String BASE_SELECT = """
             SELECT id, conversation_id, owner_user_id, user_message_id, assistant_message_id,
-                   model_id, status, prompt_tokens, completion_tokens, total_tokens,
+                   model_id, provider_id, status, prompt_tokens, completion_tokens, total_tokens,
                    error_code, created_at, completed_at
             FROM generations
             """;
@@ -40,14 +40,16 @@ public class JdbcGenerationStoreAdapter implements GenerationStorePort {
         jdbcClient.sql("""
                         INSERT INTO generations
                             (id, conversation_id, owner_user_id, user_message_id, assistant_message_id,
-                             model_id, status, prompt_tokens, completion_tokens, total_tokens,
+                             model_id, provider_id, status, prompt_tokens, completion_tokens, total_tokens,
                              error_code, created_at, completed_at)
                         VALUES
                             (:id, :conversationId, :ownerUserId, :userMessageId, :assistantMessageId,
-                             :modelId, :status, :promptTokens, :completionTokens, :totalTokens,
+                             :modelId, :providerId, :status, :promptTokens, :completionTokens, :totalTokens,
                              :errorCode, :createdAt, :completedAt)
                         ON CONFLICT (id) DO UPDATE SET
                             assistant_message_id = EXCLUDED.assistant_message_id,
+                            model_id = EXCLUDED.model_id,
+                            provider_id = EXCLUDED.provider_id,
                             status = EXCLUDED.status,
                             prompt_tokens = EXCLUDED.prompt_tokens,
                             completion_tokens = EXCLUDED.completion_tokens,
@@ -61,6 +63,7 @@ public class JdbcGenerationStoreAdapter implements GenerationStorePort {
                 .param("userMessageId", generation.userMessageId())
                 .param("assistantMessageId", generation.assistantMessageId())
                 .param("modelId", generation.modelId())
+                .param("providerId", generation.providerId())
                 .param("status", generation.status().name())
                 .param("promptTokens", generation.promptTokens())
                 .param("completionTokens", generation.completionTokens())
@@ -109,6 +112,7 @@ public class JdbcGenerationStoreAdapter implements GenerationStorePort {
                 rs.getObject("user_message_id", UUID.class),
                 rs.getObject("assistant_message_id", UUID.class),
                 rs.getString("model_id"),
+                rs.getString("provider_id"),
                 GenerationStatus.valueOf(rs.getString("status")),
                 rs.getObject("prompt_tokens", Integer.class),
                 rs.getObject("completion_tokens", Integer.class),

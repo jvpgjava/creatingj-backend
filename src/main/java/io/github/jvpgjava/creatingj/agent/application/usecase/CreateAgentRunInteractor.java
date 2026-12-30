@@ -18,6 +18,7 @@ import io.github.jvpgjava.creatingj.audit.application.port.out.AuditPort;
 import io.github.jvpgjava.creatingj.audit.domain.AuditAction;
 import io.github.jvpgjava.creatingj.audit.domain.AuditEvent;
 import io.github.jvpgjava.creatingj.common.application.port.out.ClockPort;
+import io.github.jvpgjava.creatingj.common.domain.AssistantMode;
 import io.github.jvpgjava.creatingj.common.domain.DomainException;
 import io.github.jvpgjava.creatingj.common.domain.EngineeringIntentRouter;
 import io.github.jvpgjava.creatingj.common.domain.ErrorCode;
@@ -30,6 +31,10 @@ import io.github.jvpgjava.creatingj.inference.domain.GenerationRequest;
 import io.github.jvpgjava.creatingj.inference.domain.ModelCompletionResult;
 import io.github.jvpgjava.creatingj.inference.domain.ModelProviderException;
 import io.github.jvpgjava.creatingj.inference.domain.PromptMessage;
+import io.github.jvpgjava.creatingj.inference.domain.RoutingHints;
+import io.github.jvpgjava.creatingj.inference.domain.RoutingPreference;
+import io.github.jvpgjava.creatingj.inference.domain.RoutingPurpose;
+import io.github.jvpgjava.creatingj.inference.domain.TaskDifficulty;
 import io.github.jvpgjava.creatingj.inference.domain.TokenUsage;
 import io.github.jvpgjava.creatingj.inference.domain.UsageOutcome;
 import io.github.jvpgjava.creatingj.inference.domain.UsageSource;
@@ -178,7 +183,8 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
         if (command == null) {
             throw new DomainException(ErrorCode.VALIDATION_ERROR, "Comando de agente obrigatorio.");
         }
-        AgentProjectGuard.requireOwnedProject(projectStore, command.actorUserId(), command.projectId());
+        var project = AgentProjectGuard.requireOwnedProject(
+                projectStore, command.actorUserId(), command.projectId());
         if (command.goal() == null || command.goal().isBlank()
                 || command.goal().trim().length() > AgentRun.MAX_GOAL_LENGTH) {
             throw new DomainException(ErrorCode.VALIDATION_ERROR, "Objetivo do agente invalido.");
@@ -232,12 +238,26 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
         quotaAndUsage.acquirePermit(command.actorUserId());
         long startedNanos = System.nanoTime();
         TokenUsage reportedUsage = TokenUsage.empty();
+        String actualModelId = modelId;
         int completionChars = 0;
         UsageOutcome outcome = UsageOutcome.FAILED;
         ModelCompletionResult completion;
         try {
+            RoutingHints hints = new RoutingHints(
+                    RoutingPreference.AUTO,
+                    RoutingPurpose.AGENT,
+                    AssistantMode.DEFAULT,
+                    routeProfile.intent(),
+                    TaskDifficulty.HIGH,
+                    project.sensitive(),
+                    command.modelId() == null || command.modelId().isBlank()
+                            ? null : command.modelId().trim());
             completion = modelGateway.complete(new GenerationRequest(
-                    modelId, promptMessages, AGENT_MAX_TOKENS, routeProfile.recommendedTemperature()));
+                    modelId, promptMessages, AGENT_MAX_TOKENS, routeProfile.recommendedTemperature(),
+                    hints));
+            if (completion.modelId() != null && !completion.modelId().isBlank()) {
+                actualModelId = completion.modelId();
+            }
             reportedUsage = completion.usage();
             completionChars = completion.content() == null ? 0 : completion.content().length();
             outcome = UsageOutcome.COMPLETED;
@@ -249,7 +269,7 @@ public final class CreateAgentRunInteractor implements CreateAgentRunUseCase {
                     command.actorUserId(),
                     null,
                     null,
-                    modelId,
+                    actualModelId,
                     UsageSource.AGENT_PLAN,
                     reportedUsage,
                     promptChars,

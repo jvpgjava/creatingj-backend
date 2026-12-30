@@ -9,7 +9,8 @@ public record GenerationRequest(
         String modelId,
         List<PromptMessage> messages,
         int maxTokens,
-        double temperature
+        double temperature,
+        RoutingHints hints
 ) {
 
     private static final int MAX_ALLOWED_TOKENS = 4096;
@@ -28,5 +29,19 @@ public record GenerationRequest(
             throw new DomainException(ErrorCode.VALIDATION_ERROR, "temperature deve estar entre 0.0 e 2.0.");
         }
         messages = List.copyOf(messages);
+        hints = hints == null ? RoutingHints.defaults() : hints;
+    }
+
+    public GenerationRequest(String modelId, List<PromptMessage> messages, int maxTokens, double temperature) {
+        this(modelId, messages, maxTokens, temperature, RoutingHints.defaults());
+    }
+
+    /** Copia para o candidato escolhido pelo harness (modelo/contexto/teto dele). */
+    public GenerationRequest forCandidate(
+            ProviderModelDescriptor descriptor,
+            List<PromptMessage> fittedMessages
+    ) {
+        int cappedMaxTokens = Math.max(1, Math.min(maxTokens, descriptor.maxOutputTokens()));
+        return new GenerationRequest(descriptor.modelId(), fittedMessages, cappedMaxTokens, temperature, hints);
     }
 }

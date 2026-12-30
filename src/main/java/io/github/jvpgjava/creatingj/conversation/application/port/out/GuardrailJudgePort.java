@@ -14,4 +14,17 @@ public interface GuardrailJudgePort {
             String projectRulesContext,
             boolean hasOfficialDocs
     );
+
+    /** Projeto sensivel: o juiz tambem so pode ir para provedor sem treino. */
+    default JudgeVerdict evaluate(
+            String fallbackModelId,
+            String userQuestion,
+            String candidateResponse,
+            String projectRulesContext,
+            boolean hasOfficialDocs,
+            boolean sensitiveProject
+    ) {
+        return evaluate(fallbackModelId, userQuestion, candidateResponse, projectRulesContext,
+                hasOfficialDocs);
+    }
 }

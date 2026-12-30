@@ -66,6 +66,98 @@ creatingj:
       embedding-model: ${CRJ_EMBEDDING_MODEL:}
       require-api-key: false
       strict-url-validation: true
+    # Harness de provedores: chaves SOMENTE no env do servidor
+    # (/etc/creatingj/backend.env em producao); sem tela admin, sem log.
+    # Provedor sem chave nao entra no pool; so TryStac ja funciona.
+    harness:
+      circuit-failure-threshold: ${CREATINGJ_HARNESS_CIRCUIT_FAILURE_THRESHOLD:3}
+      circuit-cooldown: ${CREATINGJ_HARNESS_CIRCUIT_COOLDOWN:60s}
+    pool:
+      providers:
+        trystac:
+          context-tokens: ${CRJ_CONTEXT_TOKENS:0}
+          daily-request-limit: ${CRJ_DAILY_REQUEST_LIMIT:0}
+          daily-token-limit: ${CRJ_DAILY_TOKEN_LIMIT:0}
+          requests-per-minute: ${CRJ_REQUESTS_PER_MINUTE:0}
+        deepseek:
+          api-key: ${DEEPSEEK_API_KEY:}
+          base-url: ${DEEPSEEK_BASE_URL:}
+          chat-model: ${DEEPSEEK_MODEL:}
+          fast-model: ${DEEPSEEK_FAST_MODEL:}
+          quality-model: ${DEEPSEEK_QUALITY_MODEL:}
+          vision-model: ${DEEPSEEK_VISION_MODEL:}
+          context-tokens: ${DEEPSEEK_CONTEXT_TOKENS:0}
+          daily-request-limit: ${DEEPSEEK_DAILY_REQUEST_LIMIT:0}
+          daily-token-limit: ${DEEPSEEK_DAILY_TOKEN_LIMIT:0}
+          requests-per-minute: ${DEEPSEEK_REQUESTS_PER_MINUTE:0}
+        gemini:
+          api-key: ${GEMINI_API_KEY:}
+          base-url: ${GEMINI_BASE_URL:}
+          chat-model: ${GEMINI_MODEL:}
+          fast-model: ${GEMINI_FAST_MODEL:}
+          quality-model: ${GEMINI_QUALITY_MODEL:}
+          vision-model: ${GEMINI_VISION_MODEL:}
+          context-tokens: ${GEMINI_CONTEXT_TOKENS:0}
+          daily-request-limit: ${GEMINI_DAILY_REQUEST_LIMIT:0}
+          daily-token-limit: ${GEMINI_DAILY_TOKEN_LIMIT:0}
+          requests-per-minute: ${GEMINI_REQUESTS_PER_MINUTE:0}
+        groq:
+          api-key: ${GROQ_API_KEY:}
+          base-url: ${GROQ_BASE_URL:}
+          chat-model: ${GROQ_MODEL:}
+          fast-model: ${GROQ_FAST_MODEL:}
+          quality-model: ${GROQ_QUALITY_MODEL:}
+          vision-model: ${GROQ_VISION_MODEL:}
+          context-tokens: ${GROQ_CONTEXT_TOKENS:0}
+          daily-request-limit: ${GROQ_DAILY_REQUEST_LIMIT:0}
+          daily-token-limit: ${GROQ_DAILY_TOKEN_LIMIT:0}
+          requests-per-minute: ${GROQ_REQUESTS_PER_MINUTE:0}
+        zai:
+          api-key: ${ZAI_API_KEY:${Z_AI_API_KEY:}}
+          base-url: ${ZAI_BASE_URL:}
+          chat-model: ${ZAI_MODEL:}
+          fast-model: ${ZAI_FAST_MODEL:}
+          quality-model: ${ZAI_QUALITY_MODEL:}
+          vision-model: ${ZAI_VISION_MODEL:}
+          context-tokens: ${ZAI_CONTEXT_TOKENS:0}
+          daily-request-limit: ${ZAI_DAILY_REQUEST_LIMIT:0}
+          daily-token-limit: ${ZAI_DAILY_TOKEN_LIMIT:0}
+          requests-per-minute: ${ZAI_REQUESTS_PER_MINUTE:0}
+        kilo:
+          api-key: ${KILO_API_KEY:}
+          base-url: ${KILO_BASE_URL:}
+          chat-model: ${KILO_MODEL:}
+          fast-model: ${KILO_FAST_MODEL:}
+          quality-model: ${KILO_QUALITY_MODEL:}
+          vision-model: ${KILO_VISION_MODEL:}
+          context-tokens: ${KILO_CONTEXT_TOKENS:0}
+          daily-request-limit: ${KILO_DAILY_REQUEST_LIMIT:0}
+          daily-token-limit: ${KILO_DAILY_TOKEN_LIMIT:0}
+          requests-per-minute: ${KILO_REQUESTS_PER_MINUTE:0}
+        openrouter:
+          api-key: ${OPENROUTER_API_KEY:}
+          base-url: ${OPENROUTER_BASE_URL:}
+          chat-model: ${OPENROUTER_MODEL:}
+          fast-model: ${OPENROUTER_FAST_MODEL:}
+          quality-model: ${OPENROUTER_QUALITY_MODEL:}
+          vision-model: ${OPENROUTER_VISION_MODEL:}
+          http-referer: ${OPENROUTER_HTTP_REFERER:}
+          context-tokens: ${OPENROUTER_CONTEXT_TOKENS:0}
+          daily-request-limit: ${OPENROUTER_DAILY_REQUEST_LIMIT:0}
+          daily-token-limit: ${OPENROUTER_DAILY_TOKEN_LIMIT:0}
+          requests-per-minute: ${OPENROUTER_REQUESTS_PER_MINUTE:0}
+        cloudflare:
+          api-key: ${CLOUDFLARE_API_TOKEN:${CLOUDFLARE_API_KEY:}}
+          account-id: ${CLOUDFLARE_ACCOUNT_ID:}
+          base-url: ${CLOUDFLARE_BASE_URL:}
+          chat-model: ${CLOUDFLARE_MODEL:}
+          fast-model: ${CLOUDFLARE_FAST_MODEL:}
+          quality-model: ${CLOUDFLARE_QUALITY_MODEL:}
+          vision-model: ${CLOUDFLARE_VISION_MODEL:}
+          context-tokens: ${CLOUDFLARE_CONTEXT_TOKENS:0}
+          daily-request-limit: ${CLOUDFLARE_DAILY_REQUEST_LIMIT:0}
+          daily-token-limit: ${CLOUDFLARE_DAILY_TOKEN_LIMIT:0}
+          requests-per-minute: ${CLOUDFLARE_REQUESTS_PER_MINUTE:0}
   knowledge:
     embedding:
       provider: ${CRJ_EMBEDDING_PROVIDER:local-hash}

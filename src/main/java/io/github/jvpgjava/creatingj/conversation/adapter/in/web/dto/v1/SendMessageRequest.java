@@ -18,18 +18,29 @@ public record SendMessageRequest(
         @Size(max = 32) String assistantMode,
         @Schema(description = "Imagens opcionais da mensagem (maximo de 4, 5 MiB cada, "
                 + "png/jpeg/webp/gif). Com imagem, a resposta vem do modelo de visao configurado.")
-        List<ImageAttachmentRequest> attachments
+        List<ImageAttachmentRequest> attachments,
+        @Schema(description = "Preferencia de roteamento do harness: AUTO, FAST (Rapido), "
+                + "QUALITY (Qualidade) ou PRIVATE (Privado, so provedores que nao treinam "
+                + "com os dados). Omitido = AUTO.",
+                example = "AUTO")
+        @Size(max = 32) String routingPreference
 ) {
 
     public SendMessageRequest(String content) {
-        this(content, null, null, null);
+        this(content, null, null, null, null);
     }
 
     public SendMessageRequest(String content, String projectId) {
-        this(content, projectId, null, null);
+        this(content, projectId, null, null, null);
     }
 
     public SendMessageRequest(String content, String projectId, String assistantMode) {
-        this(content, projectId, assistantMode, null);
+        this(content, projectId, assistantMode, null, null);
+    }
+
+    public SendMessageRequest(
+            String content, String projectId, String assistantMode,
+            List<ImageAttachmentRequest> attachments) {
+        this(content, projectId, assistantMode, attachments, null);
     }
 }

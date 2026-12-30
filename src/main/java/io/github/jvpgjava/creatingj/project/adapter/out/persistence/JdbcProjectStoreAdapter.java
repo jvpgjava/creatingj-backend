@@ -29,12 +29,13 @@ public class JdbcProjectStoreAdapter implements ProjectStorePort {
     @Override
     public Project save(Project project) {
         jdbcClient.sql("""
-                INSERT INTO projects (id, owner_user_id, name, slug, description, created_at, updated_at)
-                VALUES (:id, :ownerUserId, :name, :slug, :description, :createdAt, :updatedAt)
+                INSERT INTO projects (id, owner_user_id, name, slug, description, sensitive, created_at, updated_at)
+                VALUES (:id, :ownerUserId, :name, :slug, :description, :sensitive, :createdAt, :updatedAt)
                 ON CONFLICT (id) DO UPDATE SET
                     name = EXCLUDED.name,
                     slug = EXCLUDED.slug,
                     description = EXCLUDED.description,
+                    sensitive = EXCLUDED.sensitive,
                     updated_at = EXCLUDED.updated_at
                 """)
                 .param("id", project.id().value())
@@ -42,6 +43,7 @@ public class JdbcProjectStoreAdapter implements ProjectStorePort {
                 .param("name", project.name())
                 .param("slug", project.slug())
                 .param("description", project.description())
+                .param("sensitive", project.sensitive())
                 .param("createdAt", OffsetDateTime.ofInstant(project.createdAt(), ZoneOffset.UTC))
                 .param("updatedAt", OffsetDateTime.ofInstant(project.updatedAt(), ZoneOffset.UTC))
                 .update();
@@ -51,7 +53,7 @@ public class JdbcProjectStoreAdapter implements ProjectStorePort {
     @Override
     public Optional<Project> findById(ProjectId projectId) {
         return jdbcClient.sql("""
-                SELECT id, owner_user_id, name, slug, description, created_at, updated_at
+                SELECT id, owner_user_id, name, slug, description, sensitive, created_at, updated_at
                 FROM projects
                 WHERE id = :id
                 """)
@@ -63,7 +65,7 @@ public class JdbcProjectStoreAdapter implements ProjectStorePort {
     @Override
     public Optional<Project> findByOwnerAndSlug(UserId ownerUserId, String slug) {
         return jdbcClient.sql("""
-                SELECT id, owner_user_id, name, slug, description, created_at, updated_at
+                SELECT id, owner_user_id, name, slug, description, sensitive, created_at, updated_at
                 FROM projects
                 WHERE owner_user_id = :ownerUserId AND slug = :slug
                 """)
@@ -76,7 +78,7 @@ public class JdbcProjectStoreAdapter implements ProjectStorePort {
     @Override
     public List<Project> findByOwner(UserId ownerUserId, int offset, int limit) {
         return jdbcClient.sql("""
-                SELECT id, owner_user_id, name, slug, description, created_at, updated_at
+                SELECT id, owner_user_id, name, slug, description, sensitive, created_at, updated_at
                 FROM projects
                 WHERE owner_user_id = :ownerUserId
                 ORDER BY created_at DESC
@@ -112,6 +114,7 @@ public class JdbcProjectStoreAdapter implements ProjectStorePort {
                 rs.getString("name"),
                 rs.getString("slug"),
                 rs.getString("description"),
+                rs.getBoolean("sensitive"),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant(),
                 rs.getObject("updated_at", OffsetDateTime.class).toInstant()
         );
