@@ -75,7 +75,7 @@ public final class AiProviderProperties {
 
     @PostConstruct
     public void validateSecurityPolicy() {
-        if (requireApiKey && apiKey.isBlank()) {
+        if (requireApiKey && !ProviderPoolProperties.ProviderSettings.isRealApiKey(apiKey)) {
             throw new IllegalStateException("CRJ_API_KEY obrigatoria no perfil atual.");
         }
         validateProviderUrl(baseUrl, strictUrlValidation);

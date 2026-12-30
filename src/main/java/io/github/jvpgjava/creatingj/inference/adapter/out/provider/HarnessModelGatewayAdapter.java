@@ -2,7 +2,12 @@ package io.github.jvpgjava.creatingj.inference.adapter.out.provider;
 
 import io.github.jvpgjava.creatingj.common.application.port.out.ClockPort;
 import io.github.jvpgjava.creatingj.inference.application.port.out.ModelGatewayPort;
+import io.github.jvpgjava.creatingj.common.domain.DomainException;
+import io.github.jvpgjava.creatingj.common.domain.ErrorCode;
+import io.github.jvpgjava.creatingj.inference.application.port.out.ProviderPoolPort;
 import io.github.jvpgjava.creatingj.inference.application.port.out.ProviderQuotaLedgerPort;
+import io.github.jvpgjava.creatingj.inference.domain.ChatRole;
+import io.github.jvpgjava.creatingj.inference.domain.ConfiguredProvider;
 import io.github.jvpgjava.creatingj.inference.domain.ContextBudgetPolicy;
 import io.github.jvpgjava.creatingj.inference.domain.GenerationChunk;
 import io.github.jvpgjava.creatingj.inference.domain.GenerationRequest;
@@ -10,7 +15,10 @@ import io.github.jvpgjava.creatingj.inference.domain.ModelCompletionResult;
 import io.github.jvpgjava.creatingj.inference.domain.ModelProviderException;
 import io.github.jvpgjava.creatingj.inference.domain.ProviderCircuitBreaker;
 import io.github.jvpgjava.creatingj.inference.domain.ProviderFailureKind;
+import io.github.jvpgjava.creatingj.inference.domain.PromptMessage;
+import io.github.jvpgjava.creatingj.inference.domain.ProviderId;
 import io.github.jvpgjava.creatingj.inference.domain.ProviderModelDescriptor;
+import io.github.jvpgjava.creatingj.inference.domain.ProviderTestResult;
 import io.github.jvpgjava.creatingj.inference.domain.ProviderQuotaUsage;
 import io.github.jvpgjava.creatingj.inference.domain.ProviderRouter;
 import io.github.jvpgjava.creatingj.inference.domain.RoutingPurpose;
@@ -35,7 +43,7 @@ import java.util.function.Consumer;
  * tentativa no ledger de cota. O resultado carrega modelo e provedor que
  * realmente responderam.
  */
-public final class HarnessModelGatewayAdapter implements ModelGatewayPort {
+public final class HarnessModelGatewayAdapter implements ModelGatewayPort, ProviderPoolPort {
 
     private final List<ProviderEndpoint> endpoints;
     private final ProviderQuotaLedgerPort ledger;
@@ -138,6 +146,63 @@ public final class HarnessModelGatewayAdapter implements ModelGatewayPort {
                 .map(ProviderModelDescriptor::modelId)
                 .distinct()
                 .toList();
+    }
+
+    @Override
+    public List<ConfiguredProvider> configuredProviders() {
+        return endpoints.stream()
+                .map(endpoint -> new ConfiguredProvider(endpoint.provider(), endpoint.models()))
+                .toList();
+    }
+
+    /**
+     * Teste administrativo isolado: chama somente o provedor pedido, no
+     * modelo de chat padrao dele (primeiro modelo sem visao do catalogo),
+     * sem roteamento, sem fallback e sem respeitar circuit breaker aberto
+     * (o admin quer justamente saber se ele voltou). O desfecho alimenta
+     * circuit breaker e ledger como uma chamada normal. O resultado nao
+     * carrega conteudo gerado, corpo do provedor nem chave.
+     */
+    @Override
+    public ProviderTestResult testProvider(ProviderId provider) {
+        ProviderEndpoint endpoint = endpoints.stream()
+                .filter(candidate -> candidate.provider() == provider)
+                .findFirst()
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND,
+                        "Provedor nao configurado no servidor."));
+        ProviderModelDescriptor descriptor = endpoint.models().stream()
+                .filter(model -> !model.vision())
+                .findFirst()
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND,
+                        "Provedor sem modelo de chat registrado no servidor."));
+        GenerationRequest request = new GenerationRequest(
+                descriptor.modelId(),
+                List.of(new PromptMessage(ChatRole.USER, "Responda apenas: ok")),
+                32, 0.0);
+        Instant now = clock.now();
+        recordAttempt(descriptor, now);
+        long startedNanos = System.nanoTime();
+        try {
+            ModelCompletionResult result = endpoint.client().complete(request);
+            long latencyMs = elapsedMs(startedNanos);
+            circuitBreaker.recordSuccess(descriptor.key());
+            recordOutcome(descriptor, now, usageOrEstimate(result, request), true);
+            return ProviderTestResult.ok(provider, descriptor.modelId(), latencyMs);
+        } catch (ModelProviderException ex) {
+            long latencyMs = elapsedMs(startedNanos);
+            recordFailure(descriptor, now, ex);
+            return ProviderTestResult.error(provider, descriptor.modelId(), latencyMs, ex.failureKind());
+        } catch (RuntimeException ex) {
+            long latencyMs = elapsedMs(startedNanos);
+            recordFailure(descriptor, now, new ModelProviderException(
+                    ProviderFailureKind.BAD_RESPONSE, "Falha inesperada no teste do provedor."));
+            return ProviderTestResult.error(provider, descriptor.modelId(), latencyMs,
+                    ProviderFailureKind.BAD_RESPONSE);
+        }
+    }
+
+    private static long elapsedMs(long startedNanos) {
+        return Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
     }
 
     /** Modelos registrados no pool (capacidades/privacidade/limites). */

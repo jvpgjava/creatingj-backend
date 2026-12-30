@@ -69,8 +69,40 @@ public final class ProviderPoolProperties {
             return new ProviderSettings("", "", "", "", "", "", "", 0, 0, 0, 0, "");
         }
 
+        /**
+         * Chave de verdade no env. Placeholder de template
+         * ({@code __COLE_AQUI__} e afins) conta como SEM chave: o provedor
+         * nao entra no pool em vez de falhar autenticacao a cada chamada.
+         */
         public boolean hasApiKey() {
-            return !apiKey.isBlank();
+            return isRealApiKey(apiKey);
+        }
+
+        static boolean isRealApiKey(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return false;
+            }
+            String value = raw.trim();
+            String upper = value.toUpperCase(java.util.Locale.ROOT);
+            if (upper.contains("COLE_AQUI") || upper.contains("COLE-AQUI")
+                    || upper.contains("PLACEHOLDER")
+                    || upper.contains("CHANGEME") || upper.contains("CHANGE_ME")
+                    || upper.contains("CHANGE-ME")
+                    || upper.contains("YOUR_API_KEY") || upper.contains("YOUR-API-KEY")
+                    || upper.contains("SUA_CHAVE") || upper.contains("SUA-CHAVE")) {
+                return false;
+            }
+            if (value.startsWith("__") && value.endsWith("__") && value.length() > 4) {
+                return false;
+            }
+            if (value.startsWith("<") && value.endsWith(">")) {
+                return false;
+            }
+            if (value.startsWith("${") && value.endsWith("}")) {
+                return false;
+            }
+            return !upper.equals("TODO") && !upper.equals("XXX")
+                    && !upper.equals("NONE") && !upper.equals("NULL");
         }
 
         @Override

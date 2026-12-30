@@ -62,12 +62,14 @@ public final class ProviderPoolFactory {
                     new Slot("llama-3.1-8b-instant", 55, 99, false, true),
                     new Slot("llama-3.3-70b-versatile", 80, 93, false, true),
                     new Slot("meta-llama/llama-4-scout-17b-16e-instruct", 70, 90, true, true)),
+            // Z.ai: faixa free real (flash) e doc oficial diz que nao treina
+            // com conteudo enviado pela API -> NO_TRAINING.
             ProviderId.ZAI, new Catalog(
-                    "https://api.z.ai/api/paas/v4", PrivacyClass.UNKNOWN, 128_000, 0,
-                    new Slot("glm-4.5", 82, 65, false, false),
+                    "https://api.z.ai/api/paas/v4", PrivacyClass.NO_TRAINING, 128_000, 0,
+                    new Slot("glm-4.7-flash", 80, 88, false, true),
                     new Slot("glm-4.5-flash", 60, 92, false, true),
-                    new Slot("glm-4.6", 86, 60, false, false),
-                    new Slot("glm-4.5v", 72, 65, true, false)),
+                    new Slot("glm-4.7-flash", 84, 80, false, true),
+                    new Slot("glm-4.6v-flash", 74, 85, true, true)),
             ProviderId.KILO, new Catalog(
                     "https://api.kilo.ai/api/gateway", PrivacyClass.UNKNOWN, 128_000, 0,
                     // Sem modelo padrao confiavel: defina KILO_MODEL no env.

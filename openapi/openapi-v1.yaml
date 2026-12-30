@@ -20,6 +20,8 @@ servers:
 tags:
 - name: Usage
   description: Consulta de consumo proprio e limites configurados
+- name: Admin Providers
+  description: Pool de provedores de IA configurado no servidor (restrito a ADMIN)
 - name: Account Access
   description: "Ativacao de convite, login por sessao e redefinicao de senha"
 - name: Multi-Client Auth
@@ -1819,6 +1821,54 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
       security:
       - bearerAuth: []
+  /api/v1/admin/providers/{providerId}/test:
+    post:
+      tags:
+      - Admin Providers
+      summary: Testar um provedor isolado
+      description: "Faz uma chamada minima somente no provedor pedido, no modelo de\
+        \ chat padrao dele e sem fallback. Retorna status, latencia e tipo do erro;\
+        \ nunca a chave nem o corpo da resposta do provedor. Consome uma requisicao\
+        \ da cota do provedor."
+      operationId: testProvider
+      parameters:
+      - name: providerId
+        in: path
+        description: "Slug do provedor (trystac, deepseek, gemini, groq, zai, kilo,\
+          \ openrouter ou cloudflare)"
+        required: true
+        schema:
+          type: string
+        example: zai
+      responses:
+        "200":
+          description: Resultado do teste (OK ou ERROR tipado)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderTestResponse"
+        "401":
+          description: Nao autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Sem privilegio administrativo
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: "Provedor desconhecido, sem chave configurada ou sem modelo\
+            \ de chat"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
   /api/v1/admin/maintenance/retention:
     post:
       tags:
@@ -2339,6 +2389,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminUsageOverviewResponse"
+        "401":
+          description: Nao autenticado
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Sem privilegio administrativo
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+      security:
+      - bearerAuth: []
+      - cookieAuth: []
+  /api/v1/admin/providers:
+    get:
+      tags:
+      - Admin Providers
+      summary: Listar provedores configurados no pool
+      description: "Lista somente os provedores com chave configurada no env do servidor,\
+        \ com modelos e privacidade registrada. Nenhuma chave, URL ou account id e\
+        \ devolvido."
+      operationId: listConfiguredProviders
+      responses:
+        "200":
+          description: Provedores configurados
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfiguredProvidersResponse"
         "401":
           description: Nao autenticado
           content:
@@ -4227,6 +4308,35 @@ components:
           - "null"
           format: date-time
           description: Instante UTC de suspensao (nulo quando nao suspenso)
+    ProviderTestResponse:
+      type: object
+      description: Resultado do teste isolado de um provedor (sem chave e sem corpo
+        do provedor)
+      properties:
+        provider:
+          type: string
+          description: Slug do provedor testado
+          example: zai
+        model:
+          type: string
+          description: Modelo de chat padrao testado
+          example: glm-4.7-flash
+        status:
+          type: string
+          description: "Status do teste: OK ou ERROR"
+          example: OK
+        latencyMs:
+          type: integer
+          format: int64
+          description: Latencia da chamada em milissegundos
+          example: 842
+        errorKind:
+          type:
+          - string
+          - "null"
+          description: "Tipo do erro quando status=ERROR (UNAUTHORIZED, RATE_LIMITED,\
+            \ TIMEOUT, UNAVAILABLE, BAD_RESPONSE ou CANCELLED); nulo quando OK"
+          example: UNAUTHORIZED
     DataRetentionReportResponse:
       type: object
       description: Relatorio da execucao da politica de retencao e expurgo de dados
@@ -4686,6 +4796,56 @@ components:
           format: int64
           description: Total de requisicoes de inferencia executadas hoje
           example: 134
+    ConfiguredProviderResponse:
+      type: object
+      description: Provedor com chave configurada no env do servidor (a chave nunca
+        e devolvida)
+      properties:
+        provider:
+          type: string
+          description: Slug do provedor
+          example: zai
+        privacy:
+          type: string
+          description: "Postura de privacidade registrada: NO_TRAINING, MAY_TRAIN\
+            \ ou UNKNOWN"
+          example: NO_TRAINING
+        models:
+          type: array
+          description: "Modelos registrados do provedor, na ordem do catalogo"
+          items:
+            $ref: "#/components/schemas/ProviderModelResponse"
+    ConfiguredProvidersResponse:
+      type: object
+      description: Provedores configurados no pool do harness (somente quem tem chave
+        no env)
+      properties:
+        providers:
+          type: array
+          description: "Provedores configurados, na ordem do pool"
+          items:
+            $ref: "#/components/schemas/ConfiguredProviderResponse"
+    ProviderModelResponse:
+      type: object
+      description: Modelo registrado de um provedor configurado (sem nenhum segredo)
+      properties:
+        modelId:
+          type: string
+          description: Identificador do modelo no provedor
+          example: glm-4.7-flash
+        vision:
+          type: boolean
+          description: Se o modelo aceita imagem (visao)
+          example: false
+        freeTier:
+          type: boolean
+          description: Se o modelo tem faixa gratuita utilizavel
+          example: true
+        privacy:
+          type: string
+          description: "Postura de privacidade registrada: NO_TRAINING, MAY_TRAIN\
+            \ ou UNKNOWN"
+          example: NO_TRAINING
   securitySchemes:
     bearerAuth:
       type: http
