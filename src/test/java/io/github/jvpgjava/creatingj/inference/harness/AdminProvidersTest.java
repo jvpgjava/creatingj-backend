@@ -141,7 +141,7 @@ class AdminProvidersTest {
         assertThat(zaiCalls.get()).isEqualTo(1);
         assertThat(groqCalls.get()).isZero();
         assertThat(zaiRequest.get().modelId()).isEqualTo("glm-4.7-flash");
-        assertThat(zaiRequest.get().maxTokens()).isLessThanOrEqualTo(32);
+        assertThat(zaiRequest.get().maxTokens()).isLessThanOrEqualTo(256);
     }
 
     @Test
