@@ -170,9 +170,12 @@ public final class HarnessModelGatewayAdapter implements ModelGatewayPort, Provi
                 .findFirst()
                 .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND,
                         "Provedor nao configurado no servidor."));
+        // Prefere modelo sem visao; provedor so com modelos multimodais
+        // (Gemini) testa no primeiro deles, que tambem conversa.
         ProviderModelDescriptor descriptor = endpoint.models().stream()
                 .filter(model -> !model.vision())
                 .findFirst()
+                .or(() -> endpoint.models().stream().findFirst())
                 .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND,
                         "Provedor sem modelo de chat registrado no servidor."));
         GenerationRequest request = new GenerationRequest(
